@@ -286,7 +286,7 @@ def verify_password(password: str, hashed_str: str) -> bool:
 class UserSignUpInput(BaseModel):
     email: str
     password: str
-    name: str
+    name: Optional[str] = ""
     role: str = "customer" # admin or customer
 
 class UserLoginInput(BaseModel):
@@ -306,12 +306,12 @@ class ResetPasswordInput(BaseModel):
 @app.post("/api/auth/signup")
 def user_signup(payload: UserSignUpInput):
     email = payload.email.strip().lower()
-    name = payload.name.strip()
+    name = (payload.name or "").strip() or email.split("@")[0]
     role = payload.role.strip().lower()
     password = payload.password
     
-    if not email or not password or not name:
-        raise HTTPException(status_code=400, detail="Missing email, password, or name")
+    if not email or not password:
+        raise HTTPException(status_code=400, detail="Email and password are required")
         
     if role not in ["admin", "customer"]:
         role = "customer"

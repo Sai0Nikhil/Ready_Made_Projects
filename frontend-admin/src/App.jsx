@@ -31,9 +31,8 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  // Mock login input
+  // Login Form States
   const [loginEmail, setLoginEmail] = useState('admin@platform.com');
-  const [loginName, setLoginName] = useState('Nikhil Administrator');
 
   // Business Data States
   const [courses, setCourses] = useState([]);
@@ -137,10 +136,11 @@ export default function App() {
   };
 
   const [authMode, setAuthMode] = useState('login'); // login, signup, forgot, reset
-  const [loginPassword, setLoginPassword] = useState('password123');
+  const [loginPassword, setLoginPassword] = useState('');
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [forgotEmail, setForgotEmail] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleForgotPassword = async (e) => {
     e.preventDefault();
@@ -192,6 +192,8 @@ export default function App() {
 
   const handleEmailSignUp = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/auth/signup`, {
         method: 'POST',
@@ -199,7 +201,7 @@ export default function App() {
         body: JSON.stringify({
           email: loginEmail,
           password: loginPassword,
-          name: loginName,
+          name: loginEmail.split('@')[0],
           role: 'admin'
         })
       });
@@ -208,25 +210,29 @@ export default function App() {
         localStorage.setItem('admin_token', data.session_token);
         setToken(data.session_token);
         setUser(data);
-        addToast(`Admin account registered and logged in: ${data.name}`);
+        addToast('Admin account created!');
         setCurrentPage('dashboard');
       } else {
         alert(data.detail || 'Signup failed');
       }
     } catch (err) {
       console.error(err);
-      alert('Error during signup');
+      alert('Error during signup. Please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleEmailLogin = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: 'admin@platform.com',
+          email: loginEmail,
           password: loginPassword
         })
       });
@@ -246,7 +252,9 @@ export default function App() {
       }
     } catch (err) {
       console.error(err);
-      alert('Error during login');
+      alert('Error during login. Is the server running?');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -562,11 +570,22 @@ export default function App() {
                 {authMode === 'login' && (
                   <form onSubmit={handleEmailLogin} className="spacing-y-md">
                     <div className="form-group">
-                      <label>Admin Security Password</label>
+                      <label>Admin Email</label>
+                      <input 
+                        type="email" 
+                        className="form-control" 
+                        placeholder="admin@platform.com" 
+                        value={loginEmail} 
+                        onChange={e => setLoginEmail(e.target.value)} 
+                        required 
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label>Password</label>
                       <input 
                         type="password" 
                         className="form-control" 
-                        placeholder="Enter Admin Password" 
+                        placeholder="Enter password" 
                         value={loginPassword} 
                         onChange={e => setLoginPassword(e.target.value)} 
                         required 
@@ -576,13 +595,13 @@ export default function App() {
                       <button 
                         type="button" 
                         style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: '0.8rem', padding: 0 }}
-                        onClick={() => { setForgotEmail('admin@platform.com'); setAuthMode('forgot'); }}
+                        onClick={() => { setForgotEmail(loginEmail); setAuthMode('forgot'); }}
                       >
                         Forgot Password?
                       </button>
                     </div>
-                    <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-                      Login as Admin
+                    <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={isSubmitting}>
+                      {isSubmitting ? 'Signing in...' : 'Login as Admin'}
                     </button>
                   </form>
                 )}

@@ -32,9 +32,8 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   
-  // Login Form States (Mock)
-  const [loginEmail, setLoginEmail] = useState('client@example.com');
-  const [loginName, setLoginName] = useState('John Doe');
+  // Login Form States
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginRole, setLoginRole] = useState('customer');
 
   // Business Data States
@@ -129,10 +128,11 @@ export default function App() {
   };
 
   const [authMode, setAuthMode] = useState('login'); // login, signup, forgot, reset
-  const [loginPassword, setLoginPassword] = useState('password123');
+  const [loginPassword, setLoginPassword] = useState('');
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [forgotEmail, setForgotEmail] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleForgotPassword = async (e) => {
     e.preventDefault();
@@ -184,6 +184,8 @@ export default function App() {
 
   const handleEmailSignUp = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/auth/signup`, {
         method: 'POST',
@@ -191,7 +193,7 @@ export default function App() {
         body: JSON.stringify({
           email: loginEmail,
           password: loginPassword,
-          name: loginName,
+          name: loginEmail.split('@')[0],
           role: 'customer'
         })
       });
@@ -200,19 +202,23 @@ export default function App() {
         localStorage.setItem('customer_token', data.session_token);
         setToken(data.session_token);
         setUser(data);
-        addToast(`Registered and logged in as ${data.name}`);
+        addToast('Account created! Welcome aboard.');
         setCurrentPage('dashboard');
       } else {
         alert(data.detail || 'Signup failed');
       }
     } catch (err) {
       console.error(err);
-      alert('Error during signup');
+      alert('Error during signup. Please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleEmailLogin = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
@@ -238,7 +244,9 @@ export default function App() {
       }
     } catch (err) {
       console.error(err);
-      alert('Error during login');
+      alert('Error during login. Is the server running?');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -596,8 +604,8 @@ export default function App() {
                         Forgot Password?
                       </button>
                     </div>
-                    <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-                      Login to Workspace
+                    <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={isSubmitting}>
+                      {isSubmitting ? 'Signing in...' : 'Login to Workspace'}
                     </button>
                   </form>
                 )}
@@ -605,19 +613,15 @@ export default function App() {
                 {authMode === 'signup' && (
                   <form onSubmit={handleEmailSignUp} className="spacing-y-md">
                     <div className="form-group">
-                      <label>Full Name</label>
-                      <input type="text" className="form-control" placeholder="e.g. John Doe" value={loginName} onChange={e => setLoginName(e.target.value)} required />
-                    </div>
-                    <div className="form-group">
                       <label>Email Address</label>
                       <input type="email" className="form-control" placeholder="e.g. john@domain.com" value={loginEmail} onChange={e => setLoginEmail(e.target.value)} required />
                     </div>
                     <div className="form-group">
                       <label>Password</label>
-                      <input type="password" className="form-control" placeholder="Min 6 characters" value={loginPassword} onChange={e => setLoginPassword(e.target.value)} required />
+                      <input type="password" className="form-control" placeholder="Min 6 characters" value={loginPassword} onChange={e => setLoginPassword(e.target.value)} required minLength={6} />
                     </div>
-                    <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-                      Create Account & Register
+                    <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={isSubmitting}>
+                      {isSubmitting ? 'Creating Account...' : 'Create Account'}
                     </button>
                   </form>
                 )}
