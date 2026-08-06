@@ -90,9 +90,16 @@ deployment (`frontend-admin/vite.config.js`). The admin portal is then served
 at `https://easy-work-admin.onrender.com/` directly, and
 `FRONTEND_ADMIN_URL=https://easy-work-admin.onrender.com` (no `/admin` suffix).
 
+Fallback: `npm run build` also runs `scripts/postbuild.js` (npm `postbuild`
+hook), which mirrors `dist/index.html` and `dist/assets/` under `dist/admin/`.
+If `ADMIN_BASE_PATH` is ever unset, the `/admin/`-prefixed URLs still resolve
+as real files and the portal keeps working; the mirror is harmless extra
+files when the env var is set.
+
 **Required rewrite rules** — one rule, the standard Render SPA fallback:
 
-1. Rewrite `/*` → `/index.html`  (Action must be **Rewrite**, not Redirect)
+1. Rewrite `/*` → `/index.html`  (**Rewrite** preferred; a **Redirect** also
+   works because browsers preserve the `#token` fragment across the 301)
 
 Render serves real files (`/assets/*.js`, `/assets/*.css`, the favicon) before
 evaluating rules, so this single rule cannot break asset loading, and the OAuth
@@ -141,3 +148,8 @@ disabled when `APP_ENV=production`).
    the provided URI; ensure it has read/write on `course_project_platform`.
 3. Seed admin logs in with `ADMIN_EMAIL` / `ADMIN_DEFAULT_PASSWORD` on first
    startup — change the password after first login.
+4. `ADMIN_DEFAULT_PASSWORD` is applied only when the seed CREATES the admin
+   account. Rotating it in the Render env afterwards does **not** change an
+   existing admin's password — use the forgot-password flow, or update the
+   password hash directly in Atlas. (`users.email` carries a unique index;
+   the seed is create-only, so exactly one admin row per email exists.)

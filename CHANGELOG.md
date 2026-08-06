@@ -28,4 +28,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checklist, plus a CI pipeline (backend tests, frontend lint + build,
   compose validation and image builds).
 
+### Fixed
+
+- Admin portal on Render: the Vite base path is now env-driven
+  (`ADMIN_BASE_PATH`, default `/admin/` for the self-hosted nginx deployment),
+  so the static site can serve the portal from its domain root with stock
+  asset URLs. As a zero-config fallback the build also mirrors `index.html`
+  and `assets/` under `dist/admin/` (npm `postbuild` hook), so
+  `/admin/`-prefixed URLs resolve even when `ADMIN_BASE_PATH` is unset.
+  Previously every `/admin/assets/*` request 404'd and the admin SPA never
+  booted without manually configured rewrite rules.
+- Backend boot now fails loudly when a unique MongoDB index cannot be created.
+  A silently missing `users.email` unique index let raced gunicorn workers seed
+  duplicate admin accounts, which later blocked the unique index from ever
+  being built.
+
 [Unreleased]: https://github.com/HEAD

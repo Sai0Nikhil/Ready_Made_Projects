@@ -350,6 +350,12 @@ class DatabaseWrapper:
                     collection.create_index(field_name, unique=unique, background=True)
                 except Exception:
                     logger.exception("Failed to create MongoDB index %s.%s", collection_name, field_name)
+                    if unique:
+                        # A missing unique index silently allows duplicate
+                        # accounts when gunicorn workers race the seed/insert
+                        # path. Fail the boot instead of serving traffic on
+                        # corrupted data integrity.
+                        raise
 
 # Global DB Instance
 db_wrapper = DatabaseWrapper()
