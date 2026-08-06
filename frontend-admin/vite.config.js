@@ -2,8 +2,12 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  // The production reverse proxy (nginx/nginx.conf) mounts this portal under /admin/.
-  base: '/admin/',
+  // Self-hosted production (nginx/nginx.conf) mounts this portal under /admin/,
+  // which is why the default base is '/admin/'. The Render static site instead
+  // serves the portal on its own domain root and sets ADMIN_BASE_PATH='/' in its
+  // build environment, so the same codebase builds asset URLs without the prefix
+  // and needs only the standard '/* -> /index.html' SPA rewrite.
+  base: process.env.ADMIN_BASE_PATH || '/admin/',
   plugins: [react()],
   server: {
     port: 5174,

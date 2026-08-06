@@ -36,7 +36,7 @@ MONGO_SERVER_SELECTION_TIMEOUT_MS=10000
 FORCE_MOCK_DB=false
 CORS_ORIGINS=https://frontend-customer-wry8.onrender.com,https://easy-work-admin.onrender.com
 FRONTEND_CUSTOMER_URL=https://frontend-customer-wry8.onrender.com
-FRONTEND_ADMIN_URL=https://easy-work-admin.onrender.com/admin
+FRONTEND_ADMIN_URL=https://easy-work-admin.onrender.com
 GOOGLE_CLIENT_ID=<copy from backend/.env.production>
 GOOGLE_CLIENT_SECRET=<copy from backend/.env.production>
 GOOGLE_REDIRECT_URI=https://easy-work-api-ya9t.onrender.com/api/auth/callback
@@ -78,27 +78,26 @@ Service settings: Root Directory `frontend-customer`, Build Command
 
 ```
 VITE_API_BASE=https://easy-work-api-ya9t.onrender.com/api
+ADMIN_BASE_PATH=/
 ```
 
 Service settings: Root Directory `frontend-admin`, Build Command
 `npm ci && npm run build`, Publish Directory `dist`.
 
-**Required rewrite rules** — the admin SPA is built with `base: '/admin/'`
-(`frontend-admin/vite.config.js`), so its HTML references `/admin/assets/...`.
-On a Render static site served from the domain root, add (order matters, first
-match wins):
+`ADMIN_BASE_PATH=/` makes the Vite build emit asset URLs at the domain root
+(`/assets/...`) instead of the `/admin/` prefix used by the self-hosted nginx
+deployment (`frontend-admin/vite.config.js`). The admin portal is then served
+at `https://easy-work-admin.onrender.com/` directly, and
+`FRONTEND_ADMIN_URL=https://easy-work-admin.onrender.com` (no `/admin` suffix).
 
-1. Rewrite `/admin/assets/*` → `/assets/*`  (serves the `/admin/`-prefixed built assets)
-2. Rewrite `/*` → `/index.html`  (SPA fallback)
+**Required rewrite rules** — one rule, the standard Render SPA fallback:
 
-Rule 1 must be scoped to `/admin/assets/*`, **not** `/admin/*`. The OAuth
-callback lands on `/admin/auth-callback#token=...`; with a blanket
-`/admin/*` → `/*` rule, that path rewrites to `/auth-callback`, which is not a
-real file → 404 and admin Google sign-in dies after the Google round-trip.
-Every non-asset path (`/admin`, `/admin/`, `/admin/auth-callback`, deep links)
-must fall through to rule 2 so the SPA boots and parses the token fragment.
+1. Rewrite `/*` → `/index.html`  (Action must be **Rewrite**, not Redirect)
 
-This is also why `FRONTEND_ADMIN_URL` is `https://easy-work-admin.onrender.com/admin`.
+Render serves real files (`/assets/*.js`, `/assets/*.css`, the favicon) before
+evaluating rules, so this single rule cannot break asset loading, and the OAuth
+callback (`/auth-callback#token=...`) always boots the SPA, which parses the
+token fragment from the URL on any path.
 
 ## 7. Google OAuth — Authorized redirect URIs
 
