@@ -1,0 +1,24 @@
+# VCS and local state
+.git
+.gitignore
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets and environment files (templates stay)
+.env
+.env.*
+!.env.example
+
+# Runtime-generated data / logs
+mock_db.json
+simulated_emails.log
+*.log
+
+# Tests and dev-only dependencies never ship in the production image
+test_*.py
+requirements-dev.txt
+
+# Build metadata
+Dockerfile
+.dockerignore

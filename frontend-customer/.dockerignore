@@ -1,0 +1,16 @@
+# Dependencies are reinstalled and the bundle rebuilt inside the image
+node_modules/
+dist/
+
+# Secrets and environment files (templates stay)
+.env
+.env.*
+!.env.example
+
+# VCS
+.git
+.gitignore
+
+# Build metadata
+Dockerfile
+.dockerignore
