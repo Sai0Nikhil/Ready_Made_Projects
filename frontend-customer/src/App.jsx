@@ -81,6 +81,13 @@ export default function App() {
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const callbackToken = hashParams.get('token') || hashParams.get('access_token') || queryParams.get('token') || queryParams.get('access_token');
     if (callbackToken) {
+      const callbackRole = hashParams.get('role') || queryParams.get('role');
+      if (callbackRole && callbackRole !== 'customer') {
+        window.history.replaceState({}, document.title, window.location.pathname);
+        addToast('This portal is for customers. Admins please log in through the Admin Portal.');
+        setAuthLoading(false);
+        return;
+      }
       storeAuthTokens({
         access_token: callbackToken,
         refresh_token: hashParams.get('refresh_token') || queryParams.get('refresh_token') || undefined,

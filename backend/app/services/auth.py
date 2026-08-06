@@ -420,7 +420,11 @@ class AuthService:
         session_token = self._create_session(user_id)
         token_pair = self._issue_token_pair(user, session_token)
         self.audit.record(email, "oauth_login", "auth", metadata={"user_id": user_id, "portal": portal, "role": role})
-        frontend_host = self.settings.frontend_customer_url if portal == "customer" else self.settings.frontend_admin_url
+        # Redirect by role, not by the portal where the flow started: an admin
+        # who begins Google sign-in on the customer site must land on the admin
+        # portal (a separate Render domain), and a customer who starts on the
+        # admin portal must land on the customer site.
+        frontend_host = self.settings.frontend_admin_url if role == "admin" else self.settings.frontend_customer_url
         fragment = urlencode(
             {
                 "token": token_pair["access_token"],
