@@ -1,6 +1,10 @@
 import React, { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import {
   LogOut,
+  LogIn,
+  Layers,
+  Send,
+  PackageCheck,
   ArrowRight
 } from 'lucide-react';
 import { apiGet, apiPost, unwrapItem, clearTokens, storeAuthTokens } from './lib/api';
@@ -21,6 +25,29 @@ const PAGE_TITLES = {
 };
 
 const isGetInTouchPath = () => window.location.pathname.replace(/\/+$/, '') === '/get-in-touch';
+
+const JOURNEY_STEPS = [
+  {
+    icon: LogIn,
+    title: 'Sign In',
+    text: 'Create your account in seconds with email or Google.'
+  },
+  {
+    icon: Layers,
+    title: 'Select a Project',
+    text: 'Pick a template and set your pages, style, and features.'
+  },
+  {
+    icon: Send,
+    title: 'Place Your Order',
+    text: 'Send your request and confirm the details with us on WhatsApp.'
+  },
+  {
+    icon: PackageCheck,
+    title: 'Get It Delivered',
+    text: 'Track progress in your workspace and receive the finished project.'
+  }
+];
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState(() => (isGetInTouchPath() ? 'get-in-touch' : 'landing'));
@@ -276,11 +303,28 @@ export default function App() {
               Bring your technical projects to life, <span>instantly.</span>
             </h1>
             <p style={{ color: 'var(--text-secondary)', fontSize: '1.2rem', maxWidth: '600px', margin: '0 auto 2rem auto' }}>
-              Pick a vetted project template, share your requirements, and get an instant price estimate — then track your build from order to delivery.
+              Have a project deadline coming up? Don’t worry — we’ve got you covered.
+              Simply choose your preferred style, number of pages, and any extra features you need.
+              <br />
+              Boom! 💥 Your project is ready and delivered in hours!
             </p>
             <button className="btn btn-primary" style={{ padding: '1rem 2.2rem', fontSize: '1.05rem' }} onClick={() => navigateTo(sessionStorage.getItem('customer_token') ? 'dashboard' : 'login')}>
               Browse Projects <ArrowRight size={18} />
             </button>
+
+            <section className="journey-section" aria-labelledby="journey-heading">
+              <span className="journey-eyebrow">How It Works</span>
+              <h2 id="journey-heading" className="journey-title">From first click to final delivery</h2>
+              <ol className="journey">
+                {JOURNEY_STEPS.map(({ icon: Icon, title, text }) => (
+                  <li className="journey-step" key={title}>
+                    <div className="journey-node" aria-hidden="true"><Icon size={24} /></div>
+                    <h3>{title}</h3>
+                    <p>{text}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
           </div>
         )}
 

@@ -796,3 +796,92 @@ button.notification-item {
     text-align: center;
   }
 }
+
+/* Landing page customer journey pipeline */
+.journey-section {
+  margin-top: 4.5rem;
+  text-align: center;
+}
+
+.journey-eyebrow {
+  color: var(--accent);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 0.85rem;
+}
+
+.journey-title {
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin: 0.5rem 0 0;
+}
+
+.journey {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2rem;
+  margin-top: 3rem;
+  position: relative;
+}
+
+/* Connector line between the first and last step nodes (desktop only) */
+.journey::before {
+  content: '';
+  position: absolute;
+  top: 27px;
+  left: 12.5%;
+  right: 12.5%;
+  height: 2px;
+  background-color: var(--border);
+}
+
+.journey-step {
+  position: relative;
+}
+
+.journey-node {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background-color: var(--bg-card);
+  border: 2px solid var(--accent);
+  color: var(--accent-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 1rem auto;
+  position: relative;
+  z-index: 1;
+}
+
+.journey-step h3 {
+  font-size: 1.05rem;
+  margin-bottom: 0.35rem;
+}
+
+.journey-step p {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 900px) {
+  .journey {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .journey::before {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .journey {
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+  }
+  .journey-title {
+    font-size: 1.6rem;
+  }
+}

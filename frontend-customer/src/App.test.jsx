@@ -13,6 +13,14 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: /browse projects/i })).toBeTruthy();
   });
 
+  it('shows the customer journey pipeline on the landing page', async () => {
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: /from first click to final delivery/i })).toBeTruthy();
+    for (const step of ['Sign In', 'Select a Project', 'Place Your Order', 'Get It Delivered']) {
+      expect(screen.getByRole('heading', { name: step })).toBeTruthy();
+    }
+  });
+
   it('opens the login form from the header', async () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: /sign in/i }));
