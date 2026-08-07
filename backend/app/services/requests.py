@@ -58,8 +58,8 @@ class RequestService:
             "customer_email": customer_email,
             "specs": payload.specs.model_dump(),
             "ml_estimated_price": ml_price,
-            "admin_final_price": 0.0,
             "status": "requested",
+            "payment_status": "unverified",
             "created_at": datetime.now().isoformat(),
         }
 
@@ -83,7 +83,10 @@ class RequestService:
             f"  - Urgency: {payload.specs.urgency}\n"
             f"  - Custom notes: {payload.specs.custom_requirements}\n\n"
             f"RandomForest Suggested Price: ₹{ml_price:.2f}\n\n"
-            "Please check the admin control panel to submit your final price bid."
+            "The customer has been redirected to WhatsApp. Contact them there to "
+            "negotiate the final price, share payment instructions, and agree on a "
+            "delivery timeline. Once their payment arrives, verify it in the admin "
+            "control panel before starting development."
         )
         if background_tasks:
             background_tasks.add_task(
@@ -97,112 +100,62 @@ class RequestService:
 
         return {"message": "Project request submitted", "id": request_id, "ml_estimated_price": ml_price}
 
-    def send_final_price_estimate(self, request_id: str, price: float, background_tasks: BackgroundTasks | None = None):
+    def verify_payment(self, request_id: str, price: float | None, admin_user: dict[str, Any], background_tasks: BackgroundTasks | None = None):
+        """Manually mark a request's payment as verified.
+
+        There is no payment gateway: the customer pays through whatever channel
+        the admin shares on WhatsApp, and only an authenticated admin may record
+        that the money actually arrived. ``price`` optionally records the final
+        amount agreed during the WhatsApp negotiation.
+        """
         request_doc = self.requests.find_one(get_id_filter(request_id))
         if not request_doc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
-        if request_doc.get("status") not in ("requested", "negotiating", "offered"):
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot send a price offer for a request in its current state.")
+        if request_doc.get("payment_status") == "verified":
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Payment is already verified for this request.")
+        # Legacy "approved" requests (customer accepted a pre-WhatsApp offer,
+        # payment not yet verified) stay actionable without a data migration.
+        if request_doc.get("status") not in ("requested", "approved"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot verify payment for a request in its current state.")
 
-        if request_doc.get("status") == "offered":
-            # An offer is already on the customer's screen. Queue the revision
-            # instead of overwriting the standing price, so a later "accept"
-            # always binds the price the customer actually saw (no silent swap).
-            self.requests.update(request_id, {"pending_offer_price": float(price)})
-            return {"message": "Revised price recorded as pending; it will take effect after the customer responds to the current offer"}
+        update_data = {
+            "payment_status": "verified",
+            "payment_verified_at": datetime.now().isoformat(),
+            "payment_verified_by": admin_user.get("email", ""),
+        }
+        if price is not None:
+            update_data["agreed_price"] = float(price)
+        self.requests.update(request_id, update_data)
 
-        self.requests.update(request_id, {"admin_final_price": float(price), "status": "offered", "pending_offer_price": None})
         self.notifications.create_in_app_notification(
             recipient=request_doc["customer_email"],
-            title="Price Estimate Received",
-            message=f"The admin has proposed a final price of ₹{price:.2f} for your project '{request_doc['project_title']}'.",
+            title="Payment Verified",
+            message=f"Your payment for '{request_doc['project_title']}' has been verified. Work will begin shortly.",
             session=None,
         )
 
         email_body = (
             f"Hello {request_doc['customer_name']},\n\n"
-            f"The admin has proposed a final price of ₹{price:.2f} for your project '{request_doc['project_title']}'.\n\n"
-            "Please go to your dashboard to review, accept, or counter-offer/negotiate this price."
+            f"We have manually verified your payment for the project '{request_doc['project_title']}'.\n\n"
+            "Development will begin shortly. You can track progress from your dashboard."
         )
         if background_tasks:
             background_tasks.add_task(
                 self.notifications.send_email_notification,
                 request_doc["customer_email"],
-                f"Price Proposed: {request_doc['project_title']}",
+                f"Payment Verified: {request_doc['project_title']}",
                 email_body,
             )
         else:
-            self.notifications.send_email_notification(request_doc["customer_email"], f"Price Proposed: {request_doc['project_title']}", email_body)
-        return {"message": "Price estimate updated and sent to customer"}
-
-    def respond_to_estimate(self, request_id: str, payload, current_user: dict[str, Any], background_tasks: BackgroundTasks | None = None):
-        request_doc = self.requests.find_one(get_id_filter(request_id))
-        if not request_doc:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
-        if request_doc["customer_email"] != current_user.get("email"):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to respond to this request")
-        if request_doc.get("status") != "offered":
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No pending price offer to respond to for this request.")
-
-        action = payload.action.lower()
-        pending_offer = request_doc.get("pending_offer_price")
-        if action == "accept":
-            new_status = "approved"
-            # Bind the price that was on screen; record (and drop) any revision
-            # the admin queued while the customer was deciding.
-            update_data = {"status": new_status, "agreed_price": float(request_doc["admin_final_price"]), "pending_offer_price": None}
-            if pending_offer is not None:
-                update_data["superseded_offer_price"] = float(pending_offer)
-            notify_msg = f"Customer '{request_doc['customer_name']}' accepted the estimate of ₹{request_doc['admin_final_price']:.2f}."
-            email_body = (
-                f"Hello Admin,\n\n"
-                f"Customer {request_doc['customer_name']} accepted the estimate of ₹{request_doc['admin_final_price']:.2f} for '{request_doc['project_title']}'.\n\n"
-                "Please verify their payment and click 'Verify & Start Project' in your admin panel."
-            )
-        elif action == "reject":
-            new_status = "rejected"
-            update_data = {"status": new_status, "pending_offer_price": None}
-            notify_msg = f"Customer '{request_doc['customer_name']}' rejected the estimate of ₹{request_doc['admin_final_price']:.2f}."
-            email_body = (
-                f"Hello Admin,\n\n"
-                f"Customer {request_doc['customer_name']} rejected the estimate of ₹{request_doc['admin_final_price']:.2f} for '{request_doc['project_title']}'."
-            )
-        else:
-            new_status = "negotiating"
-            update_data = {
-                "status": new_status,
-                "counter_price": float(payload.counter_price or 0.0),
-                "negotiation_message": payload.message or "",
-            }
-            if pending_offer is not None:
-                # The customer's counter closes the old round; the queued admin
-                # revision becomes the standing offer for the next one.
-                update_data["admin_final_price"] = float(pending_offer)
-                update_data["pending_offer_price"] = None
-            notify_msg = (
-                f"Customer '{request_doc['customer_name']}' wants to negotiate. Counter Offer: ₹{float(payload.counter_price or 0.0):.2f}. Message: {payload.message or ''}"
-            )
-            email_body = (
-                f"Hello Admin,\n\n"
-                f"Customer {request_doc['customer_name']} proposed a counter price of ₹{float(payload.counter_price or 0.0):.2f} for '{request_doc['project_title']}'.\n"
-                f"Message: {payload.message or ''}\n\n"
-                "Go to your Admin dashboard to send a revised price estimate."
-            )
-
-        self.requests.update(request_id, update_data)
-        self.notifications.create_in_app_notification(recipient="admin", title=f"Offer Response - {new_status.capitalize()}", message=notify_msg, session=None)
-        if background_tasks:
-            background_tasks.add_task(self.notifications.send_email_notification, self.settings.admin_email, f"Offer Response: {request_doc['project_title']}", email_body)
-        else:
-            self.notifications.send_email_notification(self.settings.admin_email, f"Offer Response: {request_doc['project_title']}", email_body)
-        return {"message": f"Response recorded as {new_status}"}
+            self.notifications.send_email_notification(request_doc["customer_email"], f"Payment Verified: {request_doc['project_title']}", email_body)
+        return {"message": "Payment marked as verified"}
 
     def start_project_development(self, request_id: str, current_user: dict[str, Any], background_tasks: BackgroundTasks | None = None):
         request_doc = self.requests.find_one(get_id_filter(request_id))
         if not request_doc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
-        if request_doc["status"] != "approved":
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot start project before customer approval/payment.")
+        if request_doc.get("payment_status") != "verified":
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot start project before payment is verified.")
 
         started_at = datetime.now()
         due_at = started_at + timedelta(days=self.settings.request_delivery_days)

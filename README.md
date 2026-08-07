@@ -1,7 +1,7 @@
 # ReadyMade Projects
 
-Course/project marketplace with ML-assisted price estimation, price negotiation,
-and delivery tracking. Three deployable units plus a reverse proxy:
+Course/project marketplace with ML-assisted price estimation, WhatsApp-based
+ordering, and delivery tracking. Three deployable units plus a reverse proxy:
 
 - **Backend** — FastAPI + MongoDB (with a JSON-file mock fallback for dev/test)
 - **Customer portal** — React 19 + Vite (students request and track projects)
@@ -112,6 +112,28 @@ Backend (`backend/.env`):
 | `LOG_LEVEL` | `INFO` | Root logger level |
 
 Frontends: `VITE_API_BASE` (build arg; `/api` under the proxy, `http://localhost:8000/api` for dev).
+The customer portal also takes `VITE_WHATSAPP_NUMBER` (business WhatsApp number,
+digits only, international format) for the order click-to-chat link. It is
+public configuration, not a secret — set the real number in the deployment env.
+
+## Order flow (no online payments)
+
+There is no payment gateway anywhere in the platform. The customer flow is:
+
+1. Customer logs in, browses projects, enters requirements, and clicks
+   **Place Order & Continue to WhatsApp**.
+2. The backend authenticates the customer, validates the payload, and persists
+   the request in MongoDB (`requests` collection, status `requested`,
+   `payment_status: unverified`).
+3. Only after the backend returns the new request ID does the customer portal
+   open a WhatsApp click-to-chat link (`https://wa.me/<VITE_WHATSAPP_NUMBER>`)
+   with a pre-filled order message (order ID, project, requirements, customer
+   name/email — never tokens or credentials). If order creation fails, no
+   WhatsApp redirect happens.
+4. Price, payment, and delivery are negotiated manually in WhatsApp. The admin
+   marks payment as verified (`POST /requests/{id}/verify-payment`, optionally
+   recording the agreed price) only after the money actually arrives, then
+   starts and delivers the project.
 
 ## API overview
 
@@ -129,9 +151,9 @@ Base: `/api` (alias `/api/v1`). Responses use an envelope: `{success, message, d
 | `GET/POST /courses` `DELETE /courses/{id}` | GET public / write admin | Catalog |
 | `GET/POST /projects` `DELETE /projects/{id}` | GET public / write admin | Floated templates |
 | `POST /estimate` | user | ML price estimate |
-| `GET/POST /requests` `GET /requests/{id}` | user (own only) | Orders; state machine `requested → offered → approved → started → delivered` |
-| `POST /requests/{id}/estimate` `/start` `/deliver` | admin | Offer, begin work, deliver |
-| `POST /requests/{id}/respond` | owner customer | accept / reject / negotiate (only while `offered`) |
+| `GET/POST /requests` `GET /requests/{id}` | user (own only) | Orders; state machine `requested → started → delivered` with `payment_status: unverified → verified` |
+| `POST /requests/{id}/verify-payment` | admin | Manual payment verification (optionally records the agreed price) |
+| `POST /requests/{id}/start` `/deliver` | admin | Begin work (requires verified payment), deliver |
 | `GET /notifications` `POST /notifications/{id}/read` | user (own) / admin | In-app notifications |
 
 Interactive schema: `http://localhost:8000/docs`.

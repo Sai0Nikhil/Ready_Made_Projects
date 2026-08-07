@@ -95,19 +95,10 @@ class ProjectRequestCreate(BaseModel):
         return value.lower()
 
 
-class PriceEstimateInput(BaseModel):
-    price: float = Field(ge=0, le=100_000_000, allow_inf_nan=False)
-
-
-class RespondOfferInput(BaseModel):
-    action: Literal["accept", "reject", "negotiate"]
-    counter_price: Optional[float] = Field(default=0.0, ge=0, le=100_000_000, allow_inf_nan=False)
-    message: Optional[str] = Field(default="", max_length=2000)
-
-    @field_validator("message")
-    @classmethod
-    def validate_message(cls, value: str | None) -> str:
-        return clean_text(value) or ""
+class VerifyPaymentInput(BaseModel):
+    # Final price agreed during the WhatsApp negotiation; optional because the
+    # admin may record it later. Payment verification itself is manual-only.
+    price: Optional[float] = Field(default=None, ge=0, le=100_000_000, allow_inf_nan=False)
 
 
 class AdhocEstimateInput(BaseModel):

@@ -5,7 +5,7 @@ import {
   Eye,
   Briefcase,
   Sparkles,
-  AlertTriangle
+  CheckCircle
 } from 'lucide-react';
 import { apiGet, apiPost, apiDelete, unwrapList } from '../lib/api';
 import { usePolling } from '../hooks/usePolling';
@@ -31,8 +31,8 @@ export default function AdminDashboard({ onAddNotification }) {
   const [newProjCat, setNewProjCat] = useState('Web Development');
   const [newProjComp, setNewProjComp] = useState('medium');
 
-  const [pricingRequestId, setPricingRequestId] = useState(null);
-  const [adminPrice, setAdminPrice] = useState('');
+  const [verifyingRequestId, setVerifyingRequestId] = useState(null);
+  const [agreedPrice, setAgreedPrice] = useState('');
 
   const [activeRequestDetail, setActiveRequestDetail] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
@@ -136,21 +136,22 @@ export default function AdminDashboard({ onAddNotification }) {
     }
   };
 
-  const handleSendEstimate = async (requestId) => {
-    if (!adminPrice || isNaN(adminPrice)) {
-      onAddNotification('Please enter a valid price.');
+  const handleVerifyPayment = async (requestId) => {
+    if (agreedPrice && isNaN(agreedPrice)) {
+      onAddNotification('Please enter a valid agreed price, or leave it empty.');
       return;
     }
 
     try {
-      await apiPost(`/requests/${requestId}/estimate`, { price: parseFloat(adminPrice) });
-      onAddNotification('Final price estimate sent to customer.');
-      setPricingRequestId(null);
-      setAdminPrice('');
+      const payload = agreedPrice ? { price: parseFloat(agreedPrice) } : {};
+      const data = await apiPost(`/requests/${requestId}/verify-payment`, payload);
+      onAddNotification(data.message || 'Payment marked as verified.');
+      setVerifyingRequestId(null);
+      setAgreedPrice('');
       loadData();
     } catch (err) {
       console.error(err);
-      onAddNotification(err.message || 'Failed to send estimate');
+      onAddNotification(err.message || 'Failed to verify payment');
     }
   };
 
@@ -194,7 +195,7 @@ export default function AdminDashboard({ onAddNotification }) {
       <div style={{ marginBottom: '2.5rem' }}>
         <h1 style={{ fontSize: '2.2rem', fontWeight: 700, marginBottom: '0.5rem' }}>Admin Control Center</h1>
         <p style={{ color: 'var(--text-secondary)' }}>
-          Manage curriculum, float baseline templates, review customer specs, bid prices, and coordinate development cycles.
+          Manage curriculum, float baseline templates, review customer specs, verify payments, and coordinate development cycles.
         </p>
       </div>
 
@@ -202,9 +203,11 @@ export default function AdminDashboard({ onAddNotification }) {
         <div className="spacing-y-lg">
           <div className="card">
             <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Briefcase size={20} color="var(--accent-dark)" /> Customer Requests & Estimates
+              <Briefcase size={20} color="var(--accent-dark)" /> Customer Requests
             </h3>
-            <p className="card-subtitle">Verify user specifications, review ML pricing recommendations, and submit price offers.</p>
+            <p className="card-subtitle">
+              Review incoming orders, contact customers on WhatsApp to negotiate price and payment, then verify payments manually.
+            </p>
 
             <div className="spacing-y-md" style={{ maxHeight: '600px', overflowY: 'auto' }}>
               {requests.length === 0 ? (
@@ -218,7 +221,7 @@ export default function AdminDashboard({ onAddNotification }) {
                       padding: '1.25rem',
                       borderRadius: '12px',
                       backgroundColor: 'var(--bg-primary)',
-                      borderLeft: req.status === 'negotiating' ? '6px solid var(--error-dark)' : '1px solid var(--border)'
+                      borderLeft: req.status === 'requested' && req.payment_status !== 'verified' ? '6px solid var(--warning-dark)' : '1px solid var(--border)'
                     }}
                   >
                     <div className="flex-row-between" style={{ marginBottom: '0.5rem' }}>
@@ -235,51 +238,41 @@ export default function AdminDashboard({ onAddNotification }) {
                       <span style={{ color: 'var(--text-secondary)' }}>
                         <strong>ML Suggested Price:</strong> ₹{req.ml_estimated_price?.toFixed(2)}
                       </span>
-                      {req.admin_final_price > 0 && (
+                      {req.agreed_price > 0 && (
                         <span>
-                          <strong>Admin Price:</strong> ₹{req.admin_final_price.toFixed(2)}
+                          <strong>Agreed Price:</strong> ₹{req.agreed_price.toFixed(2)}
                         </span>
                       )}
+                      <span style={{ color: req.payment_status === 'verified' ? 'var(--success-dark)' : 'var(--warning-dark)' }}>
+                        <strong>Payment:</strong> {req.payment_status === 'verified' ? 'verified' : 'not verified'}
+                      </span>
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        <strong>Created:</strong> {req.created_at ? new Date(req.created_at).toLocaleString() : '—'}
+                      </span>
                     </div>
-
-                    {req.status === 'negotiating' && (
-                      <div style={{ margin: '0.75rem 0', padding: '0.75rem', backgroundColor: 'var(--error)', borderRadius: '8px', borderLeft: '4px solid var(--error-dark)' }}>
-                        <p style={{ fontSize: '0.8rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem', color: 'var(--error-dark)' }}>
-                          <AlertTriangle size={14} /> Client Counter-Offer Received!
-                        </p>
-                        <p style={{ fontSize: '0.8rem', marginTop: '0.25rem' }}>
-                          Client bid: <strong style={{ fontSize: '0.9rem' }}>₹{req.counter_price?.toFixed(2)}</strong>
-                        </p>
-                        {req.negotiation_message && (
-                          <p style={{ fontSize: '0.75rem', fontStyle: 'italic', color: 'var(--text-primary)', marginTop: '0.25rem' }}>
-                            "{req.negotiation_message}"
-                          </p>
-                        )}
-                      </div>
-                    )}
 
                     <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
                       <button type="button" className="btn btn-secondary" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => setActiveRequestDetail(req)}>
                         <Eye size={14} /> View Specs
                       </button>
 
-                      {(req.status === 'requested' || req.status === 'negotiating') && (
+                      {['requested', 'approved'].includes(req.status) && req.payment_status !== 'verified' && (
                         <button
                           type="button"
-                          className="btn btn-primary"
+                          className="btn btn-success"
                           style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}
                           onClick={() => {
-                            setPricingRequestId(req._id);
-                            setAdminPrice(req.counter_price ? String(req.counter_price) : String(req.ml_estimated_price));
+                            setVerifyingRequestId(req._id);
+                            setAgreedPrice(req.agreed_price ? String(req.agreed_price) : '');
                           }}
                         >
-                          {req.status === 'negotiating' ? 'Respond to Counter' : 'Send Offer'}
+                          <CheckCircle size={14} /> Verify Payment
                         </button>
                       )}
 
-                      {req.status === 'approved' && (
-                        <button type="button" className="btn btn-success" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => handleStartProject(req._id)}>
-                          Verify Payment & Start
+                      {['requested', 'approved'].includes(req.status) && req.payment_status === 'verified' && (
+                        <button type="button" className="btn btn-primary" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => handleStartProject(req._id)}>
+                          Start Project
                         </button>
                       )}
 
@@ -290,27 +283,30 @@ export default function AdminDashboard({ onAddNotification }) {
                       )}
                     </div>
 
-                    {pricingRequestId === req._id && (
+                    {verifyingRequestId === req._id && (
                       <div style={{ marginTop: '1rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }} className="animate-fade-in">
+                        <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
+                          Confirm only after the customer's manually arranged payment has actually arrived.
+                        </p>
                         <div className="form-group" style={{ marginBottom: '0.75rem' }}>
-                          <label htmlFor={`admin-price-${req._id}`} style={{ fontSize: '0.85rem', fontWeight: 600 }}>
-                            {req.status === 'negotiating' ? 'Revised Price Estimate (₹)' : 'Final Propose Price (₹)'}
+                          <label htmlFor={`agreed-price-${req._id}`} style={{ fontSize: '0.85rem', fontWeight: 600 }}>
+                            Agreed Price (₹, optional)
                           </label>
                           <input
-                            id={`admin-price-${req._id}`}
+                            id={`agreed-price-${req._id}`}
                             type="number"
                             className="form-control"
                             style={{ padding: '0.4rem 0.75rem', fontSize: '0.9rem' }}
-                            placeholder="Enter amount (INR)"
-                            value={adminPrice}
-                            onChange={e => setAdminPrice(e.target.value)}
+                            placeholder="Amount agreed on WhatsApp (INR)"
+                            value={agreedPrice}
+                            onChange={e => setAgreedPrice(e.target.value)}
                           />
                         </div>
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
-                          <button type="button" className="btn btn-primary" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => handleSendEstimate(req._id)}>
-                            Submit Price
+                          <button type="button" className="btn btn-success" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => handleVerifyPayment(req._id)}>
+                            Confirm Payment Verified
                           </button>
-                          <button type="button" className="btn btn-secondary" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => { setPricingRequestId(null); setAdminPrice(''); }}>
+                          <button type="button" className="btn btn-secondary" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => { setVerifyingRequestId(null); setAgreedPrice(''); }}>
                             Cancel
                           </button>
                         </div>
@@ -407,10 +403,12 @@ export default function AdminDashboard({ onAddNotification }) {
               </div>
 
               <div className="spacing-y-md" style={{ fontSize: '0.85rem' }}>
+                <div><strong>Request ID:</strong> {activeRequestDetail._id}</div>
                 <div><strong>Project Title:</strong> {activeRequestDetail.project_title}</div>
                 <div><strong>Customer Name:</strong> {activeRequestDetail.customer_name}</div>
                 <div><strong>Customer Email:</strong> {activeRequestDetail.customer_email}</div>
                 <div><strong>Status:</strong> <span className={`badge badge-${activeRequestDetail.status}`}>{activeRequestDetail.status}</span></div>
+                <div><strong>Created:</strong> {activeRequestDetail.created_at ? new Date(activeRequestDetail.created_at).toLocaleString() : '—'}</div>
 
                 <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.75rem', marginTop: '0.75rem' }}>
                   <h4 style={{ fontWeight: 600, marginBottom: '0.5rem', fontSize: '0.9rem' }}>Specs Configuration</h4>
@@ -432,11 +430,15 @@ export default function AdminDashboard({ onAddNotification }) {
 
                 <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.75rem', marginTop: '0.75rem' }}>
                   <div><strong>ML Pricing Prediction:</strong> ₹{activeRequestDetail.ml_estimated_price?.toFixed(2)}</div>
-                  {activeRequestDetail.status === 'negotiating' && (
-                    <div style={{ color: 'var(--error-dark)', fontWeight: 600 }}>
-                      <strong>Customer Counter-Bid:</strong> ₹{activeRequestDetail.counter_price?.toFixed(2)}
-                    </div>
+                  {activeRequestDetail.agreed_price > 0 && (
+                    <div><strong>Agreed Price:</strong> ₹{activeRequestDetail.agreed_price.toFixed(2)}</div>
                   )}
+                  <div>
+                    <strong>Payment:</strong>{' '}
+                    {activeRequestDetail.payment_status === 'verified'
+                      ? `verified${activeRequestDetail.payment_verified_by ? ` by ${activeRequestDetail.payment_verified_by}` : ''}${activeRequestDetail.payment_verified_at ? ` on ${new Date(activeRequestDetail.payment_verified_at).toLocaleString()}` : ''}`
+                      : 'not verified'}
+                  </div>
                 </div>
               </div>
             </div>

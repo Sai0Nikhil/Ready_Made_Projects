@@ -325,7 +325,7 @@ class AuthorizationAttackTests(AttackBase):
         auth = self._signup(f"authz_cust_{self.uid}@example.com")
         request_id = self._create_request(auth["access_token"])
         for method, url, body in (
-            ("post", f"/api/requests/{request_id}/estimate", {"price": 10.0}),
+            ("post", f"/api/requests/{request_id}/verify-payment", {"price": 10.0}),
             ("post", f"/api/requests/{request_id}/start", {}),
             ("post", f"/api/requests/{request_id}/deliver", {}),
             ("post", "/api/courses", {"title": "x", "description": "x", "duration": "1d", "tags": []}),
@@ -340,19 +340,15 @@ class AuthorizationAttackTests(AttackBase):
         response = self.client.get(f"/api/requests/{request_id}", headers=self._auth(bob["access_token"]))
         self.assertIn(response.status_code, (403, 404))
 
-    def test_idor_cannot_respond_to_other_users_offer(self):
-        alice = self._signup(f"authz_alice2_{self.uid}@example.com")
-        bob = self._signup(f"authz_bob2_{self.uid}@example.com")
-        admin_token = self._admin_token()
-        request_id = self._create_request(alice["access_token"])
-        offer = self.client.post(
-            f"/api/requests/{request_id}/estimate", json={"price": 100.0}, headers=self._auth(admin_token)
-        )
-        self.assertEqual(offer.status_code, 200)
+    def test_customer_cannot_verify_own_payment(self):
+        auth = self._signup(f"authz_selfverify_{self.uid}@example.com")
+        request_id = self._create_request(auth["access_token"])
         response = self.client.post(
-            f"/api/requests/{request_id}/respond", json={"action": "accept"}, headers=self._auth(bob["access_token"])
+            f"/api/requests/{request_id}/verify-payment", json={}, headers=self._auth(auth["access_token"])
         )
         self.assertEqual(response.status_code, 403)
+        doc = get_db_collection("requests").find_one({"_id": request_id})
+        self.assertNotEqual(doc.get("payment_status"), "verified")
 
     def test_signup_role_mass_assignment_ignored(self):
         email = f"authz_role_{self.uid}@example.com"
@@ -393,83 +389,47 @@ class AuthorizationAttackTests(AttackBase):
 # 5. Order workflow
 # ---------------------------------------------------------------------------
 class OrderWorkflowAttackTests(AttackBase):
-    def _offered_request(self):
-        customer = self._signup(f"flow_cust_{self.uid}_{uuid.uuid4().hex[:4]}@example.com")
+    def _verify(self, admin_token, request_id, body=None):
+        return self.client.post(
+            f"/api/requests/{request_id}/verify-payment", json=body or {}, headers=self._auth(admin_token)
+        )
+
+    def test_start_before_payment_verification_rejected(self):
+        customer = self._signup(f"flow_cust_{self.uid}@example.com")
         admin_token = self._admin_token()
         request_id = self._create_request(customer["access_token"])
-        offer = self.client.post(
-            f"/api/requests/{request_id}/estimate", json={"price": 100.0}, headers=self._auth(admin_token)
-        )
-        self.assertEqual(offer.status_code, 200)
-        return customer, admin_token, request_id
-
-    def _get_request(self, token, request_id):
-        return self.client.get(f"/api/requests/{request_id}", headers=self._auth(token))
-
-    def test_double_accept_rejected(self):
-        customer, _, request_id = self._offered_request()
-        first = self.client.post(
-            f"/api/requests/{request_id}/respond", json={"action": "accept"}, headers=self._auth(customer["access_token"])
-        )
-        self.assertEqual(first.status_code, 200)
-        second = self.client.post(
-            f"/api/requests/{request_id}/respond", json={"action": "accept"}, headers=self._auth(customer["access_token"])
-        )
-        self.assertEqual(second.status_code, 400)
-
-    def test_accept_after_reject_rejected(self):
-        customer, _, request_id = self._offered_request()
-        reject = self.client.post(
-            f"/api/requests/{request_id}/respond", json={"action": "reject"}, headers=self._auth(customer["access_token"])
-        )
-        self.assertEqual(reject.status_code, 200)
-        accept = self.client.post(
-            f"/api/requests/{request_id}/respond", json={"action": "accept"}, headers=self._auth(customer["access_token"])
-        )
-        self.assertEqual(accept.status_code, 400)
-
-    def test_start_before_approval_rejected(self):
-        _, admin_token, request_id = self._offered_request()
         response = self.client.post(f"/api/requests/{request_id}/start", json={}, headers=self._auth(admin_token))
         self.assertEqual(response.status_code, 400)
 
-    def test_reoffer_after_approval_rejected(self):
-        customer, admin_token, request_id = self._offered_request()
-        self.client.post(
-            f"/api/requests/{request_id}/respond", json={"action": "accept"}, headers=self._auth(customer["access_token"])
-        )
-        response = self.client.post(
-            f"/api/requests/{request_id}/estimate", json={"price": 1.0}, headers=self._auth(admin_token)
-        )
-        self.assertEqual(response.status_code, 400)
-
-    def test_accept_binds_the_price_the_customer_saw(self):
-        """The accept action carries no price. If the admin re-offers between
-        the customer viewing price X and clicking accept, the customer
-        silently approves whatever price is current."""
-        customer, admin_token, request_id = self._offered_request()  # offered at 100.0
-        # Admin (or a race) swaps the price while the offer is on screen:
-        swap = self.client.post(
-            f"/api/requests/{request_id}/estimate", json={"price": 9999.0}, headers=self._auth(admin_token)
-        )
-        self.assertEqual(swap.status_code, 200)
-        accept = self.client.post(
-            f"/api/requests/{request_id}/respond", json={"action": "accept"}, headers=self._auth(customer["access_token"])
-        )
-        self.assertEqual(accept.status_code, 200)
+    def test_double_payment_verification_rejected(self):
+        customer = self._signup(f"flow_cust_{self.uid}@example.com")
+        admin_token = self._admin_token()
+        request_id = self._create_request(customer["access_token"])
+        first = self._verify(admin_token, request_id, {"price": 100.0})
+        self.assertEqual(first.status_code, 200)
+        second = self._verify(admin_token, request_id, {"price": 1.0})
+        self.assertEqual(second.status_code, 400)
         doc = get_db_collection("requests").find_one({"_id": request_id})
+        self.assertEqual(float(doc.get("agreed_price")), 100.0)
+
+    def test_verification_after_start_rejected(self):
+        customer = self._signup(f"flow_cust_{self.uid}@example.com")
+        admin_token = self._admin_token()
+        request_id = self._create_request(customer["access_token"])
+        self.assertEqual(self._verify(admin_token, request_id).status_code, 200)
         self.assertEqual(
-            float(doc.get("admin_final_price")),
-            100.0,
-            f"VULN CONFIRMED: customer approved {doc.get('admin_final_price')} after seeing 100.0 (no price binding)",
+            self.client.post(f"/api/requests/{request_id}/start", json={}, headers=self._auth(admin_token)).status_code,
+            200,
         )
+        response = self._verify(admin_token, request_id)
+        self.assertEqual(response.status_code, 400)
 
     def test_infinite_price_rejected(self):
         customer = self._signup(f"flow_inf_{self.uid}@example.com")
         admin_token = self._admin_token()
         request_id = self._create_request(customer["access_token"])
         response = self.client.post(
-            f"/api/requests/{request_id}/estimate",
+            f"/api/requests/{request_id}/verify-payment",
             content=b'{"price": Infinity}',
             headers={**self._auth(admin_token), "Content-Type": "application/json"},
         )
@@ -480,7 +440,7 @@ class OrderWorkflowAttackTests(AttackBase):
         admin_token = self._admin_token()
         request_id = self._create_request(customer["access_token"])
         response = self.client.post(
-            f"/api/requests/{request_id}/estimate", json={"price": -50.0}, headers=self._auth(admin_token)
+            f"/api/requests/{request_id}/verify-payment", json={"price": -50.0}, headers=self._auth(admin_token)
         )
         self.assertIn(response.status_code, (400, 422))
 

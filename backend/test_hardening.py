@@ -142,34 +142,28 @@ class WorkflowGuardTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         return response.json()["id"]
 
-    def test_respond_without_offer_is_rejected(self):
-        auth = self._signup(f"guard_noffer_{self.ts}@example.com")
+    def test_start_without_payment_verification_is_rejected(self):
+        auth = self._signup(f"guard_noverify_{self.ts}@example.com")
+        admin_token = self._admin_token()
         request_id = self._create_request(auth["access_token"])
         response = self.client.post(
-            f"/api/requests/{request_id}/respond",
-            json={"action": "accept"},
-            headers=self._auth(auth["access_token"]),
+            f"/api/requests/{request_id}/start",
+            json={},
+            headers=self._auth(admin_token),
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_offer_accept_flow_still_works_and_deliver_requires_start(self):
+    def test_verify_start_flow_works_and_deliver_requires_start(self):
         customer = self._signup(f"guard_flow_{self.ts}@example.com")
         admin_token = self._admin_token()
         request_id = self._create_request(customer["access_token"])
 
-        offer = self.client.post(
-            f"/api/requests/{request_id}/estimate",
+        verify = self.client.post(
+            f"/api/requests/{request_id}/verify-payment",
             json={"price": 123.0},
             headers=self._auth(admin_token),
         )
-        self.assertEqual(offer.status_code, 200)
-
-        accept = self.client.post(
-            f"/api/requests/{request_id}/respond",
-            json={"action": "accept"},
-            headers=self._auth(customer["access_token"]),
-        )
-        self.assertEqual(accept.status_code, 200)
+        self.assertEqual(verify.status_code, 200)
 
         deliver = self.client.post(
             f"/api/requests/{request_id}/deliver",
@@ -177,6 +171,31 @@ class WorkflowGuardTests(unittest.TestCase):
             headers=self._auth(admin_token),
         )
         self.assertEqual(deliver.status_code, 400)
+
+        start = self.client.post(
+            f"/api/requests/{request_id}/start",
+            json={},
+            headers=self._auth(admin_token),
+        )
+        self.assertEqual(start.status_code, 200)
+
+    def test_double_payment_verification_is_rejected(self):
+        customer = self._signup(f"guard_doublev_{self.ts}@example.com")
+        admin_token = self._admin_token()
+        request_id = self._create_request(customer["access_token"])
+
+        first = self.client.post(
+            f"/api/requests/{request_id}/verify-payment",
+            json={},
+            headers=self._auth(admin_token),
+        )
+        self.assertEqual(first.status_code, 200)
+        second = self.client.post(
+            f"/api/requests/{request_id}/verify-payment",
+            json={},
+            headers=self._auth(admin_token),
+        )
+        self.assertEqual(second.status_code, 400)
 
     def _insert_legacy_session(self, token: str, user_id: str, revoked: bool):
         get_db_collection("auth_sessions").insert_one(

@@ -64,11 +64,17 @@ rate limiting keeps working. Narrow it if Render publishes stable proxy ranges.
 
 ## 5. Customer Static Site — environment variables
 
-Build-time only (Vite inlines it):
+Build-time only (Vite inlines them):
 
 ```
 VITE_API_BASE=https://easy-work-api-ya9t.onrender.com/api
+VITE_WHATSAPP_NUMBER=<business WhatsApp number, digits only, e.g. 919876543210>
 ```
+
+`VITE_WHATSAPP_NUMBER` powers the order click-to-chat link
+(`frontend-customer/src/lib/whatsapp.js`). It is public configuration, not a
+secret — it ends up in the built bundle either way — but keep the real number
+in the Render env rather than committing it.
 
 Service settings: Root Directory `frontend-customer`, Build Command
 `npm ci && npm run build`, Publish Directory `dist`, plus the SPA rewrite

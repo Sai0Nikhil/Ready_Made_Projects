@@ -344,17 +344,6 @@ main {
   color: var(--text-secondary);
 }
 
-.badge-offered {
-  background-color: var(--warning);
-  color: var(--warning-dark);
-}
-
-.badge-approved {
-  background-color: var(--accent-light);
-  color: var(--accent-dark);
-  border: 1px solid var(--accent);
-}
-
 .badge-started {
   background-color: #E2EAF4;
   color: #3B5A8F;
@@ -363,11 +352,6 @@ main {
 .badge-delivered {
   background-color: var(--success);
   color: var(--success-dark);
-}
-
-.badge-rejected {
-  background-color: var(--error);
-  color: var(--error-dark);
 }
 
 /* Notification Popups */
@@ -531,31 +515,6 @@ main {
 
 .estimator-slider::-webkit-slider-thumb:hover {
   transform: scale(1.2);
-}
-
-/* QR Code */
-.qr-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2rem;
-  border: 2px dashed var(--accent);
-  background-color: var(--bg-secondary);
-  border-radius: var(--radius);
-  margin-top: 1.5rem;
-}
-
-.qr-code-placeholder {
-  width: 160px;
-  height: 160px;
-  background-color: white;
-  border: 4px solid white;
-  box-shadow: var(--shadow);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 12px;
-  margin-bottom: 1.25rem;
 }
 
 /* Project Lists */

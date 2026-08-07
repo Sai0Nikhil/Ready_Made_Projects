@@ -160,56 +160,27 @@ def test_flow():
     ml_price_val = res["ml_estimated_price"]
     print(f"SUCCESS: Requested project. Request ID: {request_id}, ML Price: Rs. {ml_price_val}")
     
-    # 6. Admin proposed price
-    print("\n6. Testing: Admin proposed price offer")
-    offer_payload = {
-        "price": ml_price_val + 50.0
-    }
-    res, code = make_request(f"/requests/{request_id}/estimate", offer_payload, "POST", use_admin=True)
+    # 6. Admin verifies the manually arranged payment (price agreed on WhatsApp)
+    print("\n6. Testing: Admin manually verifies payment")
+    res, code = make_request(f"/requests/{request_id}/verify-payment", {"price": ml_price_val}, "POST", use_admin=True)
     assert code == 200
-    print("SUCCESS: Admin proposed price sent.")
-    
-    # 6.5. Customer negotiates
-    print("\n6.5. Testing: Customer negotiates price counter-offer")
-    negotiate_payload = {
-        "action": "negotiate",
-        "counter_price": ml_price_val - 100.0,
-        "message": f"My budget is closer to Rs. {ml_price_val - 100.0}."
-    }
-    res, code = make_request(f"/requests/{request_id}/respond", negotiate_payload, "POST")
-    assert code == 200
-    print("SUCCESS: Customer counter-offer sent.")
+    print("SUCCESS: Payment marked as verified.")
 
-    # 6.6. Admin sends revised bid
-    print("\n6.6. Testing: Admin sends revised price offer")
-    revised_payload = {
-        "price": ml_price_val - 50.0
-    }
-    res, code = make_request(f"/requests/{request_id}/estimate", revised_payload, "POST", use_admin=True)
-    assert code == 200
-    print("SUCCESS: Admin revised proposed price sent.")
-    
-    # 7. Customer responds (accept)
-    print("\n7. Testing: Customer accept price offer")
-    res, code = make_request(f"/requests/{request_id}/respond", {"action": "accept"}, "POST")
-    assert code == 200
-    print("SUCCESS: Customer accepted price offer.")
-    
-    # 8. Admin starts project
-    print("\n8. Testing: Admin starts project development")
+    # 7. Admin starts project
+    print("\n7. Testing: Admin starts project development")
     res, code = make_request(f"/requests/{request_id}/start", method="POST", use_admin=True)
     assert code == 200
     due_at = res["delivery_due_at"]
     print(f"SUCCESS: Project development started. Due date: {due_at}")
-    
-    # 9. Admin delivers project
-    print("\n9. Testing: Admin delivers project")
+
+    # 8. Admin delivers project
+    print("\n8. Testing: Admin delivers project")
     res, code = make_request(f"/requests/{request_id}/deliver", method="POST", use_admin=True)
     assert code == 200
     print("SUCCESS: Project marked as delivered.")
-    
-    # 10. Check notifications
-    print("\n10. Testing: Fetch user notifications")
+
+    # 9. Check notifications
+    print("\n9. Testing: Fetch user notifications")
     res, code = make_request(f"/notifications?recipient={customer_email}")
     assert code == 200
     notifications = res["data"]["items"]

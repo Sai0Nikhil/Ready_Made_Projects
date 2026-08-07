@@ -187,7 +187,7 @@ export default function App() {
               <div className="card">
                 <TrendingUp size={32} color="var(--accent)" style={{ marginBottom: '1rem' }} />
                 <h3 className="card-title">Dynamic Quoting</h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Review ML-generated price predictions and propose final, negotiated rates to clients.</p>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Review ML-generated price predictions, negotiate final rates with clients on WhatsApp, and verify payments manually.</p>
               </div>
               <div className="card">
                 <Server size={32} color="var(--accent)" style={{ marginBottom: '1rem' }} />

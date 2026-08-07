@@ -16,8 +16,8 @@ const baseRequest = {
   customer_name: 'John Doe',
   customer_email: 'john@example.com',
   status: 'requested',
+  payment_status: 'unverified',
   ml_estimated_price: 500,
-  admin_final_price: 0,
   specs: { colors: 'dark', color_type: 'standard', urgency: 'standard', num_pages: 5, features: ['Auth'] }
 };
 
@@ -40,17 +40,31 @@ describe('AdminDashboard', () => {
     render(<AdminDashboard onAddNotification={vi.fn()} />);
     expect(await screen.findByText('ML Dashboard')).toBeTruthy();
     expect(screen.getByText('requested')).toBeTruthy();
+    expect(screen.getByText('not verified')).toBeTruthy();
   });
 
-  it('validates the price before sending an estimate', async () => {
+  it('verifies a payment manually, recording the agreed price', async () => {
     mockApi();
-    const notify = vi.fn();
-    render(<AdminDashboard onAddNotification={notify} />);
-    fireEvent.click(await screen.findByRole('button', { name: /send offer/i }));
-    fireEvent.change(screen.getByLabelText(/final propose price/i), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: /submit price/i }));
-    expect(notify).toHaveBeenCalledWith('Please enter a valid price.');
-    expect(apiPost).not.toHaveBeenCalled();
+    render(<AdminDashboard onAddNotification={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /verify payment/i }));
+    fireEvent.change(screen.getByLabelText(/agreed price/i), { target: { value: '750' } });
+    fireEvent.click(screen.getByRole('button', { name: /confirm payment verified/i }));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/requests/r1/verify-payment', { price: 750 }));
+  });
+
+  it('allows verifying a payment without a price', async () => {
+    mockApi();
+    render(<AdminDashboard onAddNotification={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /verify payment/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm payment verified/i }));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/requests/r1/verify-payment', {}));
+  });
+
+  it('offers Start Project only after payment is verified', async () => {
+    mockApi([{ ...baseRequest, payment_status: 'verified', agreed_price: 750 }]);
+    render(<AdminDashboard onAddNotification={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /start project/i }));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/requests/r1/start', {}));
   });
 
   it('requires confirmation before deleting a course', async () => {

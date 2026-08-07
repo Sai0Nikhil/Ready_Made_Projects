@@ -338,17 +338,6 @@ main {
   color: var(--text-secondary);
 }
 
-.badge-offered {
-  background-color: var(--warning);
-  color: var(--warning-dark);
-}
-
-.badge-approved {
-  background-color: var(--accent-light);
-  color: var(--accent-dark);
-  border: 1px solid var(--accent);
-}
-
 .badge-started {
   background-color: #E2EAF4;
   color: #3B5A8F;
@@ -357,11 +346,6 @@ main {
 .badge-delivered {
   background-color: var(--success);
   color: var(--success-dark);
-}
-
-.badge-rejected {
-  background-color: var(--error);
-  color: var(--error-dark);
 }
 
 /* Notification Popups */

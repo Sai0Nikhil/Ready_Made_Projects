@@ -25,7 +25,7 @@ def _csv_env(name: str, default: str) -> Tuple[str, ...]:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "ReadyMade Projects API"
-    app_description: str = "Course/project marketplace with ML price estimation, negotiation, and delivery tracking."
+    app_description: str = "Course/project marketplace with ML price estimation, WhatsApp ordering, and delivery tracking."
     api_version: str = "1.0.0"
     api_prefix: str = "/api"
     environment: str = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "development")).strip().lower()

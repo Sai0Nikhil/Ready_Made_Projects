@@ -11,14 +11,13 @@ from app.schemas import (
     CourseCreate,
     ForgotPasswordInput,
     PaginationQuery,
-    PriceEstimateInput,
     ProjectFloat,
     ProjectRequestCreate,
     RefreshTokenInput,
     ResetPasswordInput,
-    RespondOfferInput,
     UserLoginInput,
     UserSignUpInput,
+    VerifyPaymentInput,
 )
 from app.db.repositories import QueryOptions
 
@@ -192,15 +191,9 @@ def submit_project_request(payload: ProjectRequestCreate, background_tasks: Back
     return _response(result, result["message"], **result)
 
 
-@router.post("/requests/{request_id}/estimate")
-def send_final_price_estimate(request_id: str, payload: PriceEstimateInput, background_tasks: BackgroundTasks, admin=Depends(get_admin_user), services=Depends(get_services)):
-    result = services.requests.send_final_price_estimate(request_id, payload.price, background_tasks)
-    return _response(result, result["message"], **result)
-
-
-@router.post("/requests/{request_id}/respond")
-def respond_to_estimate(request_id: str, payload: RespondOfferInput, background_tasks: BackgroundTasks, current_user=Depends(get_current_user), services=Depends(get_services)):
-    result = services.requests.respond_to_estimate(request_id, payload, current_user, background_tasks)
+@router.post("/requests/{request_id}/verify-payment")
+def verify_payment(request_id: str, payload: VerifyPaymentInput, background_tasks: BackgroundTasks, admin=Depends(get_admin_user), services=Depends(get_services)):
+    result = services.requests.verify_payment(request_id, payload.price, admin, background_tasks)
     return _response(result, result["message"], **result)
 
 

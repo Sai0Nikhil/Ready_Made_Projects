@@ -12,9 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - JWT authentication with rotating refresh tokens, server-side session
   binding, and reuse detection that revokes the session on token theft.
 - Role-based access control (customer / admin) across all protected endpoints.
-- Order state machine for project requests: `requested → offered → approved →
-  started → delivered`, with guarded admin/customer transitions including
-  accept / reject / negotiate.
+- Order state machine for project requests: `requested → started → delivered`,
+  with `payment_status: unverified → verified` recorded by an admin-only manual
+  action. Orders are placed from the customer portal and continue on WhatsApp
+  (click-to-chat); there is no online payment gateway.
 - Strict security headers and Content Security Policy on API responses and at
   the nginx proxy.
 - Per-IP rate limiting in the application (30/min, 10/min on `/auth/*`) plus
@@ -27,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Project README with architecture, quickstart, API overview, and production
   checklist, plus a CI pipeline (backend tests, frontend lint + build,
   compose validation and image builds).
+
+### Removed
+
+- The in-app price offer / accept / reject / negotiate flow
+  (`POST /requests/{id}/estimate`, `POST /requests/{id}/respond`) and the
+  customer-facing UPI QR payment display (`qrcode.react`). Pricing and payment
+  are negotiated manually on WhatsApp; payment verification is an admin-only
+  manual action (`POST /requests/{id}/verify-payment`).
 
 ### Fixed
 

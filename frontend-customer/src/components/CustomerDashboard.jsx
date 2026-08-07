@@ -7,18 +7,14 @@ import {
   Paintbrush,
   Clock,
   CheckCircle,
-  CreditCard
+  MessageCircle
 } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
 import { apiGet, apiPost, unwrapList } from '../lib/api';
+import { buildWhatsAppOrderMessage, buildWhatsAppUrl } from '../lib/whatsapp';
 import { usePolling } from '../hooks/usePolling';
 import Loader from './Loader';
 
 const REQUESTS_POLL_MS = 4000;
-
-// Static payment QR shown for every approved order (no per-order amount embedded).
-const UPI_QR_VALUE = 'upi://pay?pa=your-vpa@upi&pn=ReadyMade%20Projects&cu=INR';
-const UPI_DISPLAY_ADDRESS = 'your-vpa@upi';
 
 export default function CustomerDashboard({ customerEmail, onAddNotification }) {
   const [courses, setCourses] = useState([]);
@@ -39,9 +35,8 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
 
   const [featureInput, setFeatureInput] = useState('');
 
-  const [negotiatingRequestId, setNegotiatingRequestId] = useState(null);
-  const [counterPrice, setCounterPrice] = useState('');
-  const [negMessage, setNegMessage] = useState('');
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const [lastOrder, setLastOrder] = useState(null);
 
   const loadData = useCallback(async () => {
     setError(null);
@@ -97,32 +92,53 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
     }
   };
 
-  const handleSubmitRequest = async (e) => {
+  const handlePlaceOrder = async (e) => {
     e.preventDefault();
+    if (isPlacingOrder) return;
     if (!customerName || !customTitle) {
       onAddNotification('Please enter your name and select/enter a project title.');
       return;
     }
 
+    const specs = {
+      colors: colors,
+      color_type: colorType,
+      features: features,
+      num_features: features.length,
+      num_pages: parseInt(numPages),
+      urgency: urgency,
+      custom_requirements: customReqs
+    };
     const payload = {
       project_id: selectedProject ? selectedProject._id : null,
       project_title: customTitle,
       customer_name: customerName,
       customer_email: customerEmail,
-      specs: {
-        colors: colors,
-        color_type: colorType,
-        features: features,
-        num_features: features.length,
-        num_pages: parseInt(numPages),
-        urgency: urgency,
-        custom_requirements: customReqs
-      }
+      specs
     };
 
+    setIsPlacingOrder(true);
     try {
+      // The order must exist in the database before any WhatsApp redirect,
+      // so no conversation can start for an order that was never recorded.
       const data = await apiPost('/requests', payload);
-      onAddNotification(data.message || 'Project submitted successfully! The admin has been notified.');
+      const orderId = data.id || data.data?.id;
+      const message = buildWhatsAppOrderMessage({
+        orderId,
+        projectTitle: customTitle,
+        customerName,
+        customerEmail,
+        specs
+      });
+      const whatsappUrl = buildWhatsAppUrl(message);
+
+      onAddNotification(data.message || 'Request created successfully.');
+      setLastOrder({ orderId, whatsappUrl, projectTitle: customTitle });
+      if (whatsappUrl) {
+        window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        onAddNotification('Order saved, but WhatsApp contact is not configured yet. Please try again later.');
+      }
       setSelectedProject(null);
       setCustomTitle('');
       setFeatures([]);
@@ -130,64 +146,37 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
       loadData();
     } catch (err) {
       console.error(err);
-      onAddNotification(err.message || 'Error submitting request.');
+      onAddNotification(err.message || 'Error submitting request. WhatsApp was not opened.');
+    } finally {
+      setIsPlacingOrder(false);
     }
   };
 
-  const handleRespondOffer = async (requestId, action) => {
-    try {
-      const data = await apiPost(`/requests/${requestId}/respond`, { action });
-      onAddNotification(data.message || `You ${action === 'accept' ? 'accepted' : 'rejected'} the estimate.`);
-      loadData();
-    } catch (err) {
-      console.error(err);
-      onAddNotification(err.message || 'Failed to respond');
+  const getTimelineSteps = (req) => {
+    const steps = [
+      { key: 'requested', label: 'Sent' },
+      { key: 'payment', label: 'Payment Verified' },
+      { key: 'started', label: 'Building' },
+      { key: 'delivered', label: 'Delivered' }
+    ];
+
+    let activeIdx = 0;
+    if (req.status === 'delivered') {
+      activeIdx = 3;
+    } else if (req.status === 'started') {
+      activeIdx = 2;
+    } else if (req.payment_status === 'verified') {
+      activeIdx = 1;
     }
-  };
 
-  const handleNegotiateOffer = async (requestId) => {
-    if (!counterPrice || isNaN(counterPrice)) {
-      onAddNotification('Please enter a valid counter price.');
-      return;
-    }
-    try {
-      const data = await apiPost(`/requests/${requestId}/respond`, {
-        action: 'negotiate',
-        counter_price: parseFloat(counterPrice),
-        message: negMessage
-      });
-      onAddNotification(data.message || 'Negotiation offer sent to Admin.');
-      setNegotiatingRequestId(null);
-      setCounterPrice('');
-      setNegMessage('');
-      loadData();
-    } catch (err) {
-      console.error(err);
-      onAddNotification(err.message || 'Failed to negotiate');
-    }
-  };
-
-  const getTimelineSteps = (status) => {
-    const states = ['requested', 'offered', 'approved', 'started', 'delivered'];
-    const labels = {
-      requested: 'Sent',
-      offered: 'Priced',
-      approved: 'Paid',
-      started: 'Building',
-      delivered: 'Delivered'
-    };
-
-    let activeIdx = states.indexOf(status);
-    if (status === 'rejected' || status === 'negotiating') activeIdx = 1;
-
-    return states.map((state, idx) => {
+    return steps.map((step, idx) => {
       let stepClass = '';
-      if (idx < activeIdx || (status === 'delivered')) {
+      if (idx < activeIdx || req.status === 'delivered') {
         stepClass = 'completed';
       } else if (idx === activeIdx) {
         stepClass = 'active';
       }
-      return { state, label: labels[state], stepClass, num: idx + 1 };
+      return { ...step, stepClass, num: idx + 1 };
     });
   };
 
@@ -287,9 +276,9 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
             <h2 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Settings size={20} color="var(--accent-dark)" /> Customize & Order Project
             </h2>
-            <p className="card-subtitle">Input specifications to request development and generate an ML price estimate.</p>
+            <p className="card-subtitle">Input specifications, place your order, and continue on WhatsApp to agree on pricing, payment, and delivery.</p>
 
-            <form onSubmit={handleSubmitRequest} className="spacing-y-md">
+            <form onSubmit={handlePlaceOrder} className="spacing-y-md">
               <div className="form-grid-2">
                 <div className="form-group">
                   <label htmlFor="cust-name">Your Name</label>
@@ -385,7 +374,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
                     id="feature-input"
                     type="text"
                     className="form-control"
-                    placeholder="e.g. Stripe Payment integration"
+                    placeholder="e.g. Admin dashboard with analytics"
                     value={featureInput}
                     onChange={e => setFeatureInput(e.target.value)}
                   />
@@ -432,10 +421,33 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
                 />
               </div>
 
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-                <Send size={16} /> Submit Order Proposal
+              <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={isPlacingOrder}>
+                <Send size={16} /> {isPlacingOrder ? 'Placing Order...' : 'Place Order & Continue to WhatsApp'}
               </button>
             </form>
+
+            {lastOrder && (
+              <div className="alert-info" style={{ marginTop: '1rem', fontSize: '0.85rem' }}>
+                <p style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                  <CheckCircle size={16} /> Request created successfully.
+                </p>
+                <p style={{ margin: '0.25rem 0' }}>Request ID: <strong>{lastOrder.orderId}</strong></p>
+                <p style={{ margin: '0.25rem 0 0.75rem 0' }}>
+                  Continue to WhatsApp to discuss pricing, payment, and delivery.
+                </p>
+                {lastOrder.whatsappUrl && (
+                  <a
+                    className="btn btn-success"
+                    style={{ padding: '0.4rem 1rem', fontSize: '0.8rem', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                    href={lastOrder.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <MessageCircle size={14} /> Open WhatsApp
+                  </a>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -444,7 +456,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
             <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Clock size={20} color="var(--accent-dark)" /> Order Status & Tracking
             </h3>
-            <p className="card-subtitle">Track your submitted requests and complete payments.</p>
+            <p className="card-subtitle">Track your submitted requests. Pricing and payment are arranged with the team on WhatsApp.</p>
 
             <div className="spacing-y-md" style={{ maxHeight: '600px', overflowY: 'auto', paddingRight: '0.25rem' }}>
               {requests.length === 0 ? (
@@ -453,7 +465,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
                 </div>
               ) : (
                 requests.map(req => {
-                  const timelineSteps = getTimelineSteps(req.status);
+                  const timelineSteps = getTimelineSteps(req);
 
                   return (
                     <div key={req._id} style={{ border: '1px solid var(--border)', padding: '1.25rem', borderRadius: '12px', backgroundColor: 'var(--bg-primary)', position: 'relative' }}>
@@ -462,97 +474,20 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
                         <span className={`badge badge-${req.status}`}>{req.status}</span>
                       </div>
 
-                      {req.status === 'offered' && (
-                        <div style={{ margin: '1rem 0', padding: '1rem', backgroundColor: 'var(--warning)', borderRadius: '8px', borderLeft: '4px solid var(--warning-dark)' }}>
-                          <p style={{ fontSize: '0.85rem', fontWeight: 600 }}>Proposed Estimate: ₹{req.admin_final_price?.toFixed(2)}</p>
-                          <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: '0.25rem 0' }}>
-                            The admin reviewed your specs and sent this price. Accept to proceed to payment or negotiate terms.
-                          </p>
-                          <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
-                            <button type="button" className="btn btn-success" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => handleRespondOffer(req._id, 'accept')}>
-                              Accept & Pay
-                            </button>
-                            <button type="button" className="btn btn-secondary" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => setNegotiatingRequestId(req._id)}>
-                              Negotiate
-                            </button>
-                            <button type="button" className="btn btn-danger" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => handleRespondOffer(req._id, 'reject')}>
-                              Reject
-                            </button>
-                          </div>
-
-                          {negotiatingRequestId === req._id && (
-                            <div style={{ marginTop: '1rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
-                              <div className="form-group" style={{ marginBottom: '0.75rem' }}>
-                                <label htmlFor={`counter-price-${req._id}`} style={{ fontSize: '0.8rem', fontWeight: 600 }}>Your Counter Price (₹)</label>
-                                <input
-                                  id={`counter-price-${req._id}`}
-                                  type="number"
-                                  className="form-control"
-                                  style={{ padding: '0.4rem 0.75rem', fontSize: '0.9rem' }}
-                                  placeholder="e.g. 500"
-                                  value={counterPrice}
-                                  onChange={e => setCounterPrice(e.target.value)}
-                                />
-                              </div>
-                              <div className="form-group" style={{ marginBottom: '0.75rem' }}>
-                                <label htmlFor={`neg-message-${req._id}`} style={{ fontSize: '0.8rem', fontWeight: 600 }}>Negotiation Message</label>
-                                <input
-                                  id={`neg-message-${req._id}`}
-                                  type="text"
-                                  className="form-control"
-                                  style={{ padding: '0.4rem 0.75rem', fontSize: '0.9rem' }}
-                                  placeholder="e.g. My budget is slightly lower, around ₹500"
-                                  value={negMessage}
-                                  onChange={e => setNegMessage(e.target.value)}
-                                />
-                              </div>
-                              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                <button type="button" className="btn btn-primary" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => handleNegotiateOffer(req._id)}>
-                                  Send Counter
-                                </button>
-                                <button type="button" className="btn btn-secondary" style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }} onClick={() => { setNegotiatingRequestId(null); setCounterPrice(''); setNegMessage(''); }}>
-                                  Cancel
-                                </button>
-                              </div>
-                            </div>
-                          )}
+                      {req.status === 'requested' && req.payment_status !== 'verified' && (
+                        <div className="alert-info" style={{ margin: '1rem 0', fontSize: '0.8rem' }}>
+                          Pricing and payment are handled manually on WhatsApp. Payment status: <strong>awaiting verification</strong>.
                         </div>
                       )}
 
-                      {req.status === 'negotiating' && (
-                        <div style={{ margin: '1rem 0', padding: '1rem', backgroundColor: 'var(--bg-secondary)', borderRadius: '8px', borderLeft: '4px solid var(--text-secondary)' }}>
-                          <p style={{ fontSize: '0.85rem', fontWeight: 600 }}>Negotiation In Progress</p>
-                          <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: '0.25rem 0' }}>
-                            Your counter offer of <strong>₹{req.counter_price?.toFixed(2)}</strong> has been sent to the admin.
+                      {req.status === 'requested' && req.payment_status === 'verified' && (
+                        <div style={{ margin: '1rem 0', padding: '0.75rem', backgroundColor: 'var(--success)', borderRadius: '8px', borderLeft: '4px solid var(--success-dark)' }}>
+                          <p style={{ fontSize: '0.85rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                            <CheckCircle size={16} color="var(--success-dark)" /> Payment verified
                           </p>
-                          {req.negotiation_message && (
-                            <p style={{ fontSize: '0.75rem', fontStyle: 'italic', marginTop: '0.25rem', color: 'var(--text-primary)' }}>
-                              "{req.negotiation_message}"
-                            </p>
-                          )}
-                          <span style={{ fontSize: '0.7rem', display: 'block', marginTop: '0.5rem', color: 'var(--text-secondary)' }}>
-                            Waiting for admin response...
-                          </span>
-                        </div>
-                      )}
-
-                      {req.status === 'approved' && (
-                        <div className="qr-container">
-                          <p style={{ fontSize: '0.85rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                            <CreditCard size={16} /> QR Code Payment Display
+                          <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                            The team has confirmed your payment and will start development shortly.
                           </p>
-                          <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textAlign: 'center', margin: '0.25rem 0 1rem 0' }}>
-                            Scan to pay <strong>₹{req.admin_final_price?.toFixed(2)}</strong>. Development will start once the Admin verifies payment.
-                          </p>
-                          <div className="qr-code-placeholder" style={{ backgroundColor: 'white', padding: '10px', borderRadius: '8px' }}>
-                            <QRCodeSVG
-                              value={UPI_QR_VALUE}
-                              size={140}
-                              level={"H"}
-                              title="UPI payment QR code"
-                            />
-                          </div>
-                          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>UPI/Wallet Scan Address: {UPI_DISPLAY_ADDRESS}</span>
                         </div>
                       )}
 
@@ -573,30 +508,28 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
                         </div>
                       )}
 
-                      {req.status !== 'rejected' && (
-                        <div className="timeline" role="list" aria-label="Order progress">
-                          {timelineSteps.map(step => (
-                            <div
-                              key={step.state}
-                              className={`timeline-step ${step.stepClass}`}
-                              role="listitem"
-                              aria-current={step.stepClass === 'active' ? 'step' : undefined}
-                            >
-                              <div className="timeline-node" aria-hidden="true">{step.num}</div>
-                              <div className="timeline-label">{step.label}</div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <div className="timeline" role="list" aria-label="Order progress">
+                        {timelineSteps.map(step => (
+                          <div
+                            key={step.key}
+                            className={`timeline-step ${step.stepClass}`}
+                            role="listitem"
+                            aria-current={step.stepClass === 'active' ? 'step' : undefined}
+                          >
+                            <div className="timeline-node" aria-hidden="true">{step.num}</div>
+                            <div className="timeline-label">{step.label}</div>
+                          </div>
+                        ))}
+                      </div>
 
                       <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.75rem', marginTop: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                         <div><strong>Requested:</strong> {new Date(req.created_at).toLocaleDateString()}</div>
                         <div><strong>Specs Colors:</strong> {req.specs?.colors}</div>
                         <div><strong>Features:</strong> {req.specs?.features?.join(', ') || 'None'}</div>
                         {req.specs?.custom_requirements && <div><strong>Notes:</strong> {req.specs.custom_requirements}</div>}
-                        {req.admin_final_price > 0 && (
+                        {req.agreed_price > 0 && (
                           <div style={{ marginTop: '0.25rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                            Final Price: ₹{req.admin_final_price.toFixed(2)}
+                            Agreed Price: ₹{req.agreed_price.toFixed(2)}
                           </div>
                         )}
                       </div>
