@@ -16,5 +16,21 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     minify: true,
+    target: 'es2020',
+    rollupOptions: {
+      output: {
+        // Split the stable framework runtime so app code changes
+        // do not bust the long-term cached vendor bundle.
+        manualChunks(id) {
+          if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) {
+            return 'vendor';
+          }
+        },
+      },
+    },
+  },
+  test: {
+    environment: 'jsdom',
+    globals: true,
   },
 })

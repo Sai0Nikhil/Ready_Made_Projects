@@ -70,12 +70,26 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
 .animate-fade-in-up {
   animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-fade-in {
   animation: fadeIn 0.4s ease-out forwards;
+}
+
+.spinner {
+  border: 4px solid #F5E6D8;
+  border-top: 4px solid #CC6744;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  animation: spin 1s linear infinite;
 }
 
 /* App Layout */
@@ -86,8 +100,10 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 header {
-  background-color: var(--bg-card);
-  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(232, 223, 213, 0.5);
   padding: 1.25rem 2rem;
   display: flex;
   justify-content: space-between;
@@ -95,7 +111,7 @@ header {
   position: sticky;
   top: 0;
   z-index: 100;
-  box-shadow: var(--shadow);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.03);
 }
 
 .logo {
@@ -165,11 +181,13 @@ main {
 
 /* Card components */
 .card {
-  background-color: var(--bg-card);
-  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(232, 223, 213, 0.6);
   border-radius: var(--radius);
   padding: 2rem;
-  box-shadow: var(--shadow);
+  box-shadow: 0 8px 32px 0 rgba(62, 52, 49, 0.05);
   transition: var(--transition);
   position: relative;
   overflow: hidden;
@@ -181,10 +199,18 @@ main {
   top: 0;
   left: 0;
   width: 100%;
-  height: 5px;
-  background: linear-gradient(90deg, var(--bg-secondary), var(--accent));
+  height: 6px;
+  background: linear-gradient(90deg, var(--accent), #e88969, var(--accent));
+  background-size: 200% 200%;
+  animation: gradientFlow 3s ease infinite;
   opacity: 0;
   transition: var(--transition);
+}
+
+@keyframes gradientFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
 .card:hover {
@@ -318,17 +344,6 @@ main {
   color: var(--text-secondary);
 }
 
-.badge-offered {
-  background-color: var(--warning);
-  color: var(--warning-dark);
-}
-
-.badge-approved {
-  background-color: var(--accent-light);
-  color: var(--accent-dark);
-  border: 1px solid var(--accent);
-}
-
 .badge-started {
   background-color: #E2EAF4;
   color: #3B5A8F;
@@ -337,11 +352,6 @@ main {
 .badge-delivered {
   background-color: var(--success);
   color: var(--success-dark);
-}
-
-.badge-rejected {
-  background-color: var(--error);
-  color: var(--error-dark);
 }
 
 /* Notification Popups */
@@ -507,31 +517,6 @@ main {
   transform: scale(1.2);
 }
 
-/* QR Code */
-.qr-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2rem;
-  border: 2px dashed var(--accent);
-  background-color: var(--bg-secondary);
-  border-radius: var(--radius);
-  margin-top: 1.5rem;
-}
-
-.qr-code-placeholder {
-  width: 160px;
-  height: 160px;
-  background-color: white;
-  border: 4px solid white;
-  box-shadow: var(--shadow);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 12px;
-  margin-bottom: 1.25rem;
-}
-
 /* Project Lists */
 .project-list {
   display: flex;
@@ -555,7 +540,36 @@ main {
   background-color: var(--bg-secondary);
 }
 
-/* Helpers */
+.project-item.active {
+  border-color: var(--accent-dark);
+  background-color: var(--accent-light);
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+  .grid-layout {
+    grid-template-columns: 1fr;
+  }
+  header {
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+  .logo {
+    font-size: 1.3rem;
+  }
+}
+
+@media (max-width: 640px) {
+  main {
+    padding: 1rem;
+  }
+  header {
+    padding: 1rem;
+  }
+  h1 {
+    font-size: 2rem !important;
+  }
+}
 .flex-row-between {
   display: flex;
   justify-content: space-between;
@@ -587,4 +601,287 @@ main {
   border-radius: 14px;
   color: var(--text-primary);
   font-size: 0.95rem;
+}
+
+/* Toast notifications */
+.toast-stack {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  background-color: var(--text-primary);
+  color: #FFFFFF;
+  padding: 0.8rem 1.4rem;
+  border-radius: 99px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-hover);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  animation: slideInRight 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Responsive grid helpers (replace inline grid styles so they collapse on small screens) */
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.card-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+  margin-top: 4rem;
+  text-align: left;
+}
+
+/* Selectable project cards are real <button> elements — normalize UA button styles */
+button.project-item {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .form-grid-2,
+  .card-grid-2,
+  .features-grid {
+    grid-template-columns: 1fr;
+  }
+  .features-grid {
+    margin-top: 2rem;
+  }
+  .notification-dropdown {
+    right: 0;
+    width: min(340px, calc(100vw - 2rem));
+  }
+}
+
+/* Respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Interactive elements rendered as <button> — normalize UA styles */
+button.logo {
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+button.notification-item {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Get in Touch page */
+.contact-topics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.5rem;
+  text-align: left;
+}
+
+.contact-team-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  max-width: 720px;
+  margin: 2rem auto 0;
+}
+
+.contact-person-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.contact-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background-color: var(--accent-light);
+  color: var(--accent-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Cabinet Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 1.4rem;
+}
+
+.contact-linkedin-btn {
+  text-decoration: none;
+  margin-top: 0.5rem;
+}
+
+/* Site footer */
+.site-footer {
+  border-top: 1px solid var(--border);
+  background-color: var(--bg-secondary);
+  padding: 1.5rem 2rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-top: auto;
+}
+
+.site-footer-inner {
+  max-width: 1400px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.footer-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent-dark);
+  cursor: pointer;
+}
+
+.footer-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 1024px) {
+  .contact-topics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .contact-topics-grid,
+  .contact-team-grid {
+    grid-template-columns: 1fr;
+  }
+  .site-footer-inner {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* Landing page customer journey pipeline */
+.journey-section {
+  margin-top: 4.5rem;
+  text-align: center;
+}
+
+.journey-eyebrow {
+  color: var(--accent);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 0.85rem;
+}
+
+.journey-title {
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin: 0.5rem 0 0;
+}
+
+.journey {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2rem;
+  margin-top: 3rem;
+  position: relative;
+}
+
+/* Connector line between the first and last step nodes (desktop only) */
+.journey::before {
+  content: '';
+  position: absolute;
+  top: 27px;
+  left: 12.5%;
+  right: 12.5%;
+  height: 2px;
+  background-color: var(--border);
+}
+
+.journey-step {
+  position: relative;
+}
+
+.journey-node {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background-color: var(--bg-card);
+  border: 2px solid var(--accent);
+  color: var(--accent-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 1rem auto;
+  position: relative;
+  z-index: 1;
+}
+
+.journey-step h3 {
+  font-size: 1.05rem;
+  margin-bottom: 0.35rem;
+}
+
+.journey-step p {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 900px) {
+  .journey {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .journey::before {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .journey {
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+  }
+  .journey-title {
+    font-size: 1.6rem;
+  }
 }

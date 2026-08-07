@@ -1,47 +1,176 @@
-version: '3.8'
+# ── Shared logging policy: bound container log growth on the host ──
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-default-security: &default-security
+  security_opt:
+    - no-new-privileges:true
 
 services:
   # ── MongoDB ──
   mongodb:
-    image: mongo:7
+    image: mongo:7@sha256:35a5926f71f8b6cb19206bee928c5a85f241a8be99f20c81abe35ae78a73415d
     container_name: rmp-mongodb
     restart: unless-stopped
+    # Loopback only: reachable from the host for local tooling, never from the network.
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     environment:
+      # Credentials come from the root .env (see .env.example). The defaults
+      # are dev-only; production MUST override MONGO_ROOT_PASSWORD.
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-change-me-in-production}
       MONGO_INITDB_DATABASE: course_project_platform
     volumes:
       - mongodb_data:/data/db
+      - mongodb_keyfile:/keyfile:ro
+    # Single-node replica set: the backend uses MongoDB transactions, which a
+    # standalone mongod rejects. Auth + replSet requires a cluster keyFile,
+    # generated once into the mongodb_keyfile volume by mongodb-keyfile-init;
+    # mongodb-rs-init performs the one-time rs.initiate.
+    command: ["mongod", "--replSet", "rs0", "--keyFile", "/keyfile/key"]
+    depends_on:
+      mongodb-keyfile-init:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test:
+        - CMD-SHELL
+        - mongosh --quiet -u "$${MONGO_INITDB_ROOT_USERNAME}" -p "$${MONGO_INITDB_ROOT_PASSWORD}" --authenticationDatabase admin --eval "db.adminCommand('ping')" > /dev/null
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 20s
+    << : *default-security
+    cap_drop:
+      - ALL
+    cap_add:
+      # Entrypoint drops to the mongodb user (gosu) and fixes /data/db ownership.
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    # Rootfs immutable: mongod writes only to /data/db (volume) and /tmp (tmpfs).
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # ── One-time cluster keyFile generator (idempotent) ──
+  mongodb-keyfile-init:
+    image: mongo:7@sha256:35a5926f71f8b6cb19206bee928c5a85f241a8be99f20c81abe35ae78a73415d
+    container_name: rmp-mongodb-keyfile-init
+    restart: "no"
+    volumes:
+      - mongodb_keyfile:/keyfile
+    # Key never leaves this volume; mongod mounts it read-only. uid 999 = mongodb.
+    entrypoint:
+      - bash
+      - -c
+      - >
+        if [ ! -s /keyfile/key ]; then
+        head -c 756 /dev/urandom | base64 > /keyfile/key;
+        fi;
+        chown 999:999 /keyfile/key && chmod 400 /keyfile/key
+    << : *default-security
+    logging: *default-logging
+
+  # ── One-time replica-set initiate (exits 0 when already initiated) ──
+  mongodb-rs-init:
+    image: mongo:7@sha256:35a5926f71f8b6cb19206bee928c5a85f241a8be99f20c81abe35ae78a73415d
+    container_name: rmp-mongodb-rs-init
+    restart: "no"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      MONGO_ROOT_USER: ${MONGO_ROOT_USER:-admin}
+      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-change-me-in-production}
+    # Advertise the compose service name, not the container hostname, so
+    # drivers in other containers can resolve the primary.
+    entrypoint:
+      - bash
+      - -c
+      - >
+        mongosh --quiet --host mongodb
+        --username "$$MONGO_ROOT_USER" --password "$$MONGO_ROOT_PASSWORD"
+        --authenticationDatabase admin --eval
+        'try { rs.status(); print("replica set already initiated") }
+        catch (e) { rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongodb:27017"}]}) }'
+    << : *default-security
+    logging: *default-logging
 
   # ── FastAPI Backend ──
   backend:
+    image: rmp-backend:latest
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: rmp-backend
     restart: unless-stopped
-    ports:
-      - "8000:8000"
+    # Not published: only reachable through the nginx proxy inside the network.
+    expose:
+      - "8000"
     env_file:
       - ./backend/.env
     environment:
-      - MONGO_URI=mongodb://mongodb:27017
+      - APP_ENV=production
+      - MONGO_URI=mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-change-me-in-production}@mongodb:27017/course_project_platform?authSource=admin
+      # Replica-set election takes a few seconds on cold start; the app's 2s
+      # default would crash-loop workers before the primary is up.
+      - MONGO_SERVER_SELECTION_TIMEOUT_MS=10000
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost,http://localhost:5173,http://localhost:5174}
+      - FRONTEND_CUSTOMER_URL=${FRONTEND_CUSTOMER_URL:-http://localhost}
+      - FRONTEND_ADMIN_URL=${FRONTEND_ADMIN_URL:-http://localhost/admin}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-http://localhost/api/auth/callback}
+      # Trust X-Forwarded-For only from the Docker-internal proxy range.
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12}
+      # Keep the email-simulation fallback writable under the read-only rootfs.
+      - EMAIL_LOG_FILE=${EMAIL_LOG_FILE:-/tmp/simulated_emails.log}
     depends_on:
       mongodb:
         condition: service_healthy
+      mongodb-rs-init:
+        condition: service_completed_successfully
+    # Gunicorn needs up to 30s graceful-timeout before SIGKILL.
+    stop_grace_period: 40s
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/ready', timeout=4)"]
       interval: 15s
       timeout: 5s
       retries: 3
+      start_period: 25s
+    << : *default-security
+    cap_drop:
+      - ALL
+    # Rootfs stays immutable: app writes only to /tmp (gunicorn heartbeat,
+    # email-simulation fallback); the mock JSON store is disabled in production.
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
 
   # ── Customer Frontend ──
   frontend-customer:
+    image: rmp-frontend-customer:latest
     build:
       context: ./frontend-customer
       dockerfile: Dockerfile
@@ -49,14 +178,31 @@ services:
         VITE_API_BASE: /api
     container_name: rmp-frontend-customer
     restart: unless-stopped
+    # Loopback only: production traffic enters through the nginx proxy on :80/:443.
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:8080"
     depends_on:
       backend:
         condition: service_healthy
+    << : *default-security
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+        reservations:
+          cpus: '0.25'
+          memory: 64M
 
   # ── Admin Frontend ──
   frontend-admin:
+    image: rmp-frontend-admin:latest
     build:
       context: ./frontend-admin
       dockerfile: Dockerfile
@@ -64,15 +210,31 @@ services:
         VITE_API_BASE: /api
     container_name: rmp-frontend-admin
     restart: unless-stopped
+    # Loopback only: production traffic enters through the nginx proxy on :80/:443.
     ports:
-      - "5174:80"
+      - "127.0.0.1:5174:8080"
     depends_on:
       backend:
         condition: service_healthy
+    << : *default-security
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+        reservations:
+          cpus: '0.25'
+          memory: 64M
 
   # ── Nginx Reverse Proxy (production) ──
   nginx:
-    image: nginx:alpine
+    image: nginx:alpine@sha256:4a73073bd557c65b759505da037898b61f1be6cbcc3c2c3aeac22d2a470c1752
     container_name: rmp-nginx
     restart: unless-stopped
     ports:
@@ -80,10 +242,187 @@ services:
       - "443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      # TLS-ready: certificates land here via the certbot service (profile
+      # "tls") and are consumed read-only by the HTTPS server block.
+      - ./nginx/certs:/etc/nginx/certs:ro
+      # ACME http-01 challenge webroot (written by certbot, served by nginx).
+      - ./nginx/certbot-webroot:/var/www/certbot:ro
     depends_on:
-      - backend
-      - frontend-customer
-      - frontend-admin
+      backend:
+        condition: service_healthy
+      frontend-customer:
+        condition: service_healthy
+      frontend-admin:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ > /dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    << : *default-security
+    cap_drop:
+      - ALL
+    cap_add:
+      # Bind :80/:443 and let the master drop workers to an unprivileged user.
+      - NET_BIND_SERVICE
+      - SETUID
+      - SETGID
+      - CHOWN
+    # Rootfs immutable. The tmpfs on conf.d shadows the image's default.conf so
+    # the entrypoint's ipv6 rewrite script no-ops instead of failing on the
+    # read-only filesystem; cache/pid paths live on tmpfs.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run
+      - /var/cache/nginx
+      - /etc/nginx/conf.d
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+        reservations:
+          cpus: '0.25'
+          memory: 64M
+
+  # ── TLS certificate issuance/renewal (profile: tls) ──
+  # Issue: docker compose --profile tls run --rm certbot certonly --webroot \
+  #          -w /var/www/certbot -d example.com --agree-tos -m admin@example.com
+  # Renew: docker compose --profile tls run --rm certbot renew  (schedule via cron)
+  #        then: docker compose exec nginx nginx -s reload
+  certbot:
+    image: certbot/certbot:v2.11.0@sha256:ddf9e5d226a56e886986838fa0ebedc0237511c78664352e8d0f4346ee022cd8
+    profiles: ["tls"]
+    container_name: rmp-certbot
+    restart: "no"
+    volumes:
+      - ./nginx/certs:/etc/letsencrypt
+      - ./nginx/certbot-webroot:/var/www/certbot
+    << : *default-security
+    logging: *default-logging
+
+  # ── Scheduled ops: daily backup + certbot renew (profile: ops) ──
+  # Run: docker compose --profile ops up -d
+  # WARNING: mounts the Docker socket — this container can control the host
+  # daemon. Enable this profile only on the deploy host.
+  ops-scheduler:
+    image: docker:27-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
+    profiles: ["ops"]
+    container_name: rmp-ops-scheduler
+    restart: unless-stopped
+    environment:
+      BACKUP_TIME: ${BACKUP_TIME:-03:17}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_ON_START: ${BACKUP_ON_START:-true}
+      RENEW_INTERVAL_HOURS: ${RENEW_INTERVAL_HOURS:-12}
+      # Off-site DR: set a bucket and AWS credentials in the root .env.
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./backups:/backups
+      - ./scripts/ops-scheduler.sh:/ops/ops-scheduler.sh:ro
+    entrypoint: [sh, /ops/ops-scheduler.sh]
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      nginx:
+        condition: service_started
+    << : *default-security
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 64M
+
+  # ── One-shot database backup (profile: backup) ──
+  # Run:   docker compose --profile backup run --rm mongodb-backup
+  # Output: mongodb_backup volume → /backups/mongodb-<timestamp>.gz
+  mongodb-backup:
+    image: mongo:7@sha256:35a5926f71f8b6cb19206bee928c5a85f241a8be99f20c81abe35ae78a73415d
+    profiles: ["backup"]
+    container_name: rmp-mongodb-backup
+    restart: "no"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      mongodb-rs-init:
+        condition: service_completed_successfully
+    environment:
+      MONGO_ROOT_USER: ${MONGO_ROOT_USER:-admin}
+      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-change-me-in-production}
+    volumes:
+      - mongodb_backup:/backups
+    entrypoint:
+      - bash
+      - -c
+      - >
+        mongodump --host mongodb
+        --username "$$MONGO_ROOT_USER" --password "$$MONGO_ROOT_PASSWORD"
+        --authenticationDatabase admin --db course_project_platform
+        --archive=/backups/mongodb-$$(date +%Y%m%d-%H%M%S).gz --gzip
+    << : *default-security
+    logging: *default-logging
+
+  # ── Container metrics (profile: monitoring) ──
+  # Run: docker compose --profile monitoring up -d
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1@sha256:3cde6faf0791ebf7b41d6f8ae7145466fed712ea6f252c935294d2608b1af388
+    profiles: ["monitoring"]
+    container_name: rmp-cadvisor
+    restart: unless-stopped
+    # Loopback only; scrape via Prometheus, never expose publicly.
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    << : *default-security
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  prometheus:
+    image: prom/prometheus:v2.53.1@sha256:f20d3127bf2876f4a1df76246fca576b41ddf1125ed1c546fbd8b16ea55117e6
+    profiles: ["monitoring"]
+    container_name: rmp-prometheus
+    restart: unless-stopped
+    # Loopback only; no auth on the Prometheus UI.
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+    << : *default-security
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
 
 volumes:
   mongodb_data:
+  mongodb_keyfile:
+  mongodb_backup:
+  prometheus_data:

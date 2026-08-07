@@ -168,7 +168,7 @@ def train_pricing_model():
     rf_model.fit(X_dummy, y_dummy)
     logger.info("Pure Python RandomForest Regressor model trained successfully.")
 
-def estimate_project_price(complexity: str, num_features: int, colors: str, num_pages: int, urgency: str) -> float:
+def estimate_project_price(complexity: str, num_features: int, colors: str, num_pages: int, urgency: str, color_type: str = "standard") -> float:
     global rf_model
     if rf_model is None:
         logger.warning("Pricing model not trained, performing fallback training.")
@@ -179,7 +179,12 @@ def estimate_project_price(complexity: str, num_features: int, colors: str, num_
     comp_val = comp_map.get(str(complexity).lower(), 2)
     
     feat_val = int(num_features)
-    color_val = 1 if "custom" in str(colors).lower() or "premium" in str(colors).lower() else 0
+    if str(color_type).lower() in ("custom", "premium"):
+        color_val = 1
+    elif str(color_type).lower() == "standard":
+        color_val = 0
+    else:
+        color_val = 1 if "custom" in str(colors).lower() or "premium" in str(colors).lower() else 0
     pages_val = int(num_pages)
     urgency_val = 1 if str(urgency).lower() == "urgent" else 0
     
