@@ -399,7 +399,7 @@ services:
           memory: 256M
 
   prometheus:
-    image: prom/prometheus:v2.53.1@sha256:f20d3127bf2876f4a1df76246fca576b41ddf1125ed1c546fbd8b16ea55117e6
+    image: prom/prometheus:v3.13.2@sha256:508729e0e2d18e11fd742a5a5ca70e557b940a93948c3c95fd0123a6fd538b69
     profiles: ["monitoring"]
     container_name: rmp-prometheus
     restart: unless-stopped
