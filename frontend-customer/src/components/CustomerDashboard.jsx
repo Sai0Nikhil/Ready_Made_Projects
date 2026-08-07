@@ -96,7 +96,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
     e.preventDefault();
     if (isPlacingOrder) return;
     if (!customerName || !customTitle) {
-      onAddNotification('Please enter your name and select/enter a project title.');
+      onAddNotification('Please add your name and a project title.');
       return;
     }
 
@@ -181,7 +181,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
   };
 
   if (loading) {
-    return <Loader message="Loading customer workspace..." />;
+    return <Loader message="Loading your workspace..." />;
   }
 
   if (error) {
@@ -196,9 +196,9 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
   return (
     <div className="animate-fade-in">
       <div style={{ marginBottom: '2.5rem' }}>
-        <h1 style={{ fontSize: '2.2rem', fontWeight: 700, marginBottom: '0.5rem' }}>Customer Workspace</h1>
+        <h1 style={{ fontSize: '2.2rem', fontWeight: 700, marginBottom: '0.5rem' }}>My Projects</h1>
         <p style={{ color: 'var(--text-secondary)' }}>
-          Browse courses, floating projects, submit custom requirements, and track development in real-time.
+          Pick a template, tell us your requirements, and follow your order from first message to final delivery.
         </p>
       </div>
 
@@ -209,11 +209,11 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
               <h2 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <BookOpen size={20} color="var(--accent-dark)" /> Available Courses
               </h2>
-              <p className="card-subtitle">Enrolled curriculum and study materials.</p>
+              <p className="card-subtitle">Subjects and project categories we currently cover.</p>
 
               <div className="project-list" style={{ maxHeight: '250px', overflowY: 'auto' }}>
                 {courses.length === 0 ? (
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>No courses added yet.</p>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>No courses listed yet — check back soon.</p>
                 ) : (
                   courses.map(course => (
                     <div key={course._id} style={{ padding: '0.75rem', border: '1px solid var(--border)', borderRadius: '10px', backgroundColor: 'var(--bg-primary)' }}>
@@ -237,13 +237,13 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
 
             <div className="card">
               <h2 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Layers size={20} color="var(--accent-dark)" /> Floated Projects
+                <Layers size={20} color="var(--accent-dark)" /> Project Templates
               </h2>
-              <p className="card-subtitle">Select a pre-designed outline to customize.</p>
+              <p className="card-subtitle">Pick a starting point, then make it your own.</p>
 
               <div className="project-list" style={{ maxHeight: '250px', overflowY: 'auto' }}>
                 {projects.length === 0 ? (
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>No projects floated yet.</p>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>No templates available yet — check back soon.</p>
                 ) : (
                   projects.map(proj => (
                     <button
@@ -274,9 +274,9 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
 
           <div className="card">
             <h2 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Settings size={20} color="var(--accent-dark)" /> Customize & Order Project
+              <Settings size={20} color="var(--accent-dark)" /> Request Your Project
             </h2>
-            <p className="card-subtitle">Input specifications, place your order, and continue on WhatsApp to agree on pricing, payment, and delivery.</p>
+            <p className="card-subtitle">Tell us what you need and send your request — we will agree on price, payment, and delivery with you on WhatsApp.</p>
 
             <form onSubmit={handlePlaceOrder} className="spacing-y-md">
               <div className="form-grid-2">
@@ -342,7 +342,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
 
                 <div className="form-group">
                   <label htmlFor="urgency" style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                    <Clock size={16} /> Urgency Matrix
+                    <Clock size={16} /> Delivery Speed
                   </label>
                   <select id="urgency" className="form-control" value={urgency} onChange={e => setUrgency(e.target.value)}>
                     <option value="standard">Standard Delivery (2-3 days from start)</option>
@@ -368,7 +368,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
               </div>
 
               <div className="form-group">
-                <label htmlFor="feature-input">Add Specific Features Needed</label>
+                <label htmlFor="feature-input">Features You Need</label>
                 <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
                   <input
                     id="feature-input"
@@ -410,12 +410,12 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
               </div>
 
               <div className="form-group">
-                <label htmlFor="custom-reqs">Extra Requirements (Notes)</label>
+                <label htmlFor="custom-reqs">Additional Notes (Optional)</label>
                 <textarea
                   id="custom-reqs"
                   className="form-control"
                   rows="3"
-                  placeholder="Enter any additional functionality details..."
+                  placeholder="Deadlines, references, examples — anything else we should know..."
                   value={customReqs}
                   onChange={e => setCustomReqs(e.target.value)}
                 />
@@ -454,14 +454,14 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
         <div className="spacing-y-lg">
           <div className="card">
             <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Clock size={20} color="var(--accent-dark)" /> Order Status & Tracking
+              <Clock size={20} color="var(--accent-dark)" /> Track Your Orders
             </h3>
-            <p className="card-subtitle">Track your submitted requests. Pricing and payment are arranged with the team on WhatsApp.</p>
+            <p className="card-subtitle">Follow every request from first message to final delivery. Pricing and payment are agreed with the team on WhatsApp.</p>
 
             <div className="spacing-y-md" style={{ maxHeight: '600px', overflowY: 'auto', paddingRight: '0.25rem' }}>
               {requests.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '2rem', border: '1px dashed var(--border)', borderRadius: '12px', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                  No active projects requested yet. Create one to begin.
+                  No orders yet — pick a template and send your first request.
                 </div>
               ) : (
                 requests.map(req => {
@@ -476,7 +476,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
 
                       {req.status === 'requested' && req.payment_status !== 'verified' && (
                         <div className="alert-info" style={{ margin: '1rem 0', fontSize: '0.8rem' }}>
-                          Pricing and payment are handled manually on WhatsApp. Payment status: <strong>awaiting verification</strong>.
+                          We will confirm the price and payment details with you on WhatsApp. Payment status: <strong>awaiting verification</strong>.
                         </div>
                       )}
 
@@ -524,7 +524,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
 
                       <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.75rem', marginTop: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                         <div><strong>Requested:</strong> {new Date(req.created_at).toLocaleDateString()}</div>
-                        <div><strong>Specs Colors:</strong> {req.specs?.colors}</div>
+                        <div><strong>Colors:</strong> {req.specs?.colors}</div>
                         <div><strong>Features:</strong> {req.specs?.features?.join(', ') || 'None'}</div>
                         {req.specs?.custom_requirements && <div><strong>Notes:</strong> {req.specs.custom_requirements}</div>}
                         {req.agreed_price > 0 && (

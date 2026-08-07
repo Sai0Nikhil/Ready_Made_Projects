@@ -1,10 +1,7 @@
 import React, { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import {
   LogOut,
-  Sparkles,
-  ArrowRight,
-  Shield,
-  Clock
+  ArrowRight
 } from 'lucide-react';
 import { apiGet, apiPost, unwrapItem, clearTokens, storeAuthTokens } from './lib/api';
 import { useToasts } from './hooks/useToasts';
@@ -61,7 +58,7 @@ export default function App() {
       clearTokens();
       setUser(null);
       navigateTo('landing');
-      addToast('Logged out of session.');
+      addToast('You have been signed out.');
     }
   }, [addToast, navigateTo]);
 
@@ -132,7 +129,7 @@ export default function App() {
         refresh_token: hashParams.get('refresh_token') || queryParams.get('refresh_token') || undefined,
       });
       window.history.replaceState({}, document.title, window.location.pathname);
-      addToast('Successfully authenticated via Google OAuth!');
+      addToast('Signed in with Google successfully!');
       fetchSession();
     }
   }, [addToast, fetchSession]);
@@ -231,7 +228,7 @@ export default function App() {
   const isAuthenticated = Boolean(sessionStorage.getItem('customer_token') && user);
 
   if (authLoading) {
-    return <Loader fullScreen message="Verifying customer session..." />;
+    return <Loader fullScreen message="Loading your workspace..." />;
   }
 
   return (
@@ -273,43 +270,25 @@ export default function App() {
         {currentPage === 'landing' && (
           <div className="spacing-y-lg animate-fade-in-up" style={{ textAlign: 'center', padding: '3rem 0' }}>
             <span style={{ color: 'var(--accent)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', fontSize: '0.9rem' }}>
-              Academic & Prototype Engineering
+              Custom Projects, Built for You
             </span>
             <h1 style={{ fontSize: '3.6rem', fontWeight: 800, lineHeight: 1.1, color: 'var(--text-primary)', maxWidth: '800px', margin: '0.5rem auto 1.5rem auto' }}>
               Bring your technical projects to life, <span>instantly.</span>
             </h1>
             <p style={{ color: 'var(--text-secondary)', fontSize: '1.2rem', maxWidth: '600px', margin: '0 auto 2rem auto' }}>
-              Select vetted project templates, customize specific feature matrices, generate machine learning price predictions, and track your builds in real-time.
+              Pick a vetted project template, share your requirements, and get an instant price estimate — then track your build from order to delivery.
             </p>
             <button className="btn btn-primary" style={{ padding: '1rem 2.2rem', fontSize: '1.05rem' }} onClick={() => navigateTo(sessionStorage.getItem('customer_token') ? 'dashboard' : 'login')}>
-              Explore Student Portal <ArrowRight size={18} />
+              Browse Projects <ArrowRight size={18} />
             </button>
-
-            <div className="features-grid">
-              <div className="card">
-                <Shield size={32} color="var(--accent)" style={{ marginBottom: '1rem' }} />
-                <h3 className="card-title">Vetted Coursework</h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Projects map directly to curriculum learning paths and standard floating code formats.</p>
-              </div>
-              <div className="card">
-                <Sparkles size={32} color="var(--accent)" style={{ marginBottom: '1rem' }} />
-                <h3 className="card-title">RandomForest Estimator</h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Our server-side ensemble tree calculates recommended quotes instantly based on pages and complexity.</p>
-              </div>
-              <div className="card">
-                <Clock size={32} color="var(--accent)" style={{ marginBottom: '1rem' }} />
-                <h3 className="card-title">SMTP Live Delivery</h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Receive automatic SMTP email alerts at every step: price offers, workspace activation, and final source code delivery.</p>
-              </div>
-            </div>
           </div>
         )}
 
         {currentPage === 'login' && (
           <div style={{ display: 'flex', justifyContent: 'center', padding: '3rem 0' }} className="animate-fade-in-up">
             <div className="card" style={{ width: '100%', maxWidth: '440px' }}>
-              <h2 className="card-title" style={{ textAlign: 'center', fontSize: '1.8rem', marginBottom: '0.5rem' }}>Access Portal</h2>
-              <p className="card-subtitle" style={{ textAlign: 'center' }}>Sign in to coordinate project specifications and timeline updates.</p>
+              <h2 className="card-title" style={{ textAlign: 'center', fontSize: '1.8rem', marginBottom: '0.5rem' }}>Welcome to ProjectSpark</h2>
+              <p className="card-subtitle" style={{ textAlign: 'center' }}>Sign in to request projects, get instant price estimates, and track your orders.</p>
 
               <button
                 type="button"
@@ -323,7 +302,7 @@ export default function App() {
                   <path fill="#FBBC05" d="M5.2 14.2c-.3-.8-.4-1.8-.4-2.7s.1-1.9.4-2.7V5.6H1.2C.4 7.2 0 9.1 0 11.2s.4 4 1.2 5.6l4-3.2z"/>
                   <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.3 0 3.2 2.6 1.2 6.6l4 3.2c1-2.9 3.6-5 6.8-5z"/>
                 </svg>
-                Sign in with Google OAuth
+                Continue with Google
               </button>
 
               <div style={{ borderTop: '1px solid var(--border)', padding: '1.5rem 0 0 0', marginTop: '1rem' }}>
@@ -340,7 +319,7 @@ export default function App() {
                     className={`tab-btn ${authMode === 'signup' ? 'active' : ''}`}
                     onClick={() => setAuthMode('signup')}
                   >
-                    Sign Up (Register)
+                    Sign Up
                   </button>
                 </div>
 
@@ -364,7 +343,7 @@ export default function App() {
                       </button>
                     </div>
                     <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={isSubmitting}>
-                      {isSubmitting ? 'Signing in...' : 'Login to Workspace'}
+                      {isSubmitting ? 'Signing in...' : 'Sign In'}
                     </button>
                   </form>
                 )}
@@ -442,7 +421,7 @@ export default function App() {
 
         {currentPage === 'dashboard' && isAuthenticated && (
           <ErrorBoundary>
-            <Suspense fallback={<Loader message="Loading customer workspace..." />}>
+            <Suspense fallback={<Loader message="Loading your workspace..." />}>
               <CustomerDashboard customerEmail={user.email} onAddNotification={addToast} />
             </Suspense>
           </ErrorBoundary>

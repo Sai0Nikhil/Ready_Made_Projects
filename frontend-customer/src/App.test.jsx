@@ -10,13 +10,13 @@ describe('App', () => {
 
   it('renders the landing page when unauthenticated', async () => {
     render(<App />);
-    expect(await screen.findByRole('button', { name: /explore student portal/i })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /browse projects/i })).toBeTruthy();
   });
 
   it('opens the login form from the header', async () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: /sign in/i }));
-    expect(await screen.findByRole('heading', { name: /access portal/i })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /welcome to projectspark/i })).toBeTruthy();
   });
 
   it('navigates to Get in Touch from the header and updates the URL and title', async () => {
@@ -39,6 +39,6 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: /get in touch/i })).toBeTruthy();
     window.history.pushState({}, '', '/');
     fireEvent.popState(window);
-    expect(await screen.findByRole('button', { name: /explore student portal/i })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /browse projects/i })).toBeTruthy();
   });
 });

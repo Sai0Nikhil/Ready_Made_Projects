@@ -107,7 +107,7 @@ export default function GetInTouch({ onExplore = () => {} }) {
       <section style={{ textAlign: 'center' }}>
         <h2 style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>Ready to start a project?</h2>
         <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>
-          Browse vetted templates and get an instant ML-assisted price estimate.
+          Browse vetted templates and get an instant price estimate.
         </p>
         <button type="button" className="btn btn-primary" style={{ margin: '0 auto' }} onClick={onExplore}>
           Explore the Portal <ArrowRight size={18} />

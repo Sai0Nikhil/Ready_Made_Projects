@@ -39,7 +39,7 @@ const mockApi = (requests) => {
 const fillOrderForm = async () => {
   fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Jane Customer' } });
   fireEvent.change(screen.getByLabelText(/project title/i), { target: { value: 'AI Student Management System' } });
-  fireEvent.change(screen.getByLabelText(/extra requirements/i), { target: { value: 'Need deployment assistance.' } });
+  fireEvent.change(screen.getByLabelText(/additional notes/i), { target: { value: 'Need deployment assistance.' } });
 };
 
 describe('CustomerDashboard WhatsApp ordering', () => {
