@@ -321,10 +321,14 @@ export default function App() {
               Bring your technical projects to life, <span>instantly.</span>
             </h1>
             <p style={{ color: 'var(--text-secondary)', fontSize: '1.2rem', maxWidth: '600px', margin: '0 auto 2rem auto' }}>
-              Have a project deadline coming up? Don’t worry — we’ve got you covered.
-              Simply choose your preferred style, number of pages, and any extra features you need.
-              <br />
-              Boom! 💥 Your project is ready and delivered in hours!
+              Got a project deadline coming up?<br />
+              Don’t worry. We’ve got you covered.<br />
+              Tell us what you need.<br />
+              That’s it. We take care of the rest.<br />
+              Your project, ready in hours.<br />
+              <span style={{ display: 'inline-block', marginTop: '0.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                From deadline pressure to a project you’re proud to submit.
+              </span>
             </p>
             <button className="btn btn-primary" style={{ padding: '1rem 2.2rem', fontSize: '1.05rem' }} onClick={() => navigateTo(sessionStorage.getItem('customer_token') ? 'dashboard' : 'login')}>
               Browse Projects <ArrowRight size={18} />
