@@ -24,6 +24,7 @@ export default function App() {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoogleConnecting, setIsGoogleConnecting] = useState(false);
 
   const { toasts, addToast } = useToasts();
 
@@ -73,6 +74,12 @@ export default function App() {
     }
   }, [fetchSession]);
 
+  // Wake the sleeping (free-tier) API as soon as the page loads, so the
+  // Google sign-in redirect is not stuck behind a full cold start.
+  useEffect(() => {
+    apiGet('/health', { public: true }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     const queryParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
@@ -114,16 +121,27 @@ export default function App() {
   };
 
   const handleGoogleLogin = async () => {
+    if (isGoogleConnecting) return;
+    setIsGoogleConnecting(true);
+    // The free-tier API sleeps when idle; if the redirect takes a while,
+    // explain why instead of looking unresponsive.
+    const slowWakeNotice = setTimeout(() => {
+      addToast('Waking up the server — the first sign-in can take up to a minute.');
+    }, 5000);
     try {
       const data = await apiGet('/auth/oauth/login?portal=admin', { public: true });
       if (data.data?.use_mock) {
         addToast(data.data.message);
+        setIsGoogleConnecting(false);
       } else {
         window.location.href = data.data?.url || data.url;
       }
     } catch (err) {
       console.error(err);
-      addToast('OAuth initialization error.');
+      addToast('Could not reach the server. Please try again in a moment.');
+      setIsGoogleConnecting(false);
+    } finally {
+      clearTimeout(slowWakeNotice);
     }
   };
 
@@ -212,6 +230,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleGoogleLogin}
+                disabled={isGoogleConnecting}
+                aria-busy={isGoogleConnecting}
                 className="btn btn-secondary"
                 style={{ width: '100%', display: 'flex', gap: '0.75rem', justifyContent: 'center', margin: '1rem 0 1.5rem 0', padding: '0.85rem' }}
               >
@@ -221,7 +241,7 @@ export default function App() {
                   <path fill="#FBBC05" d="M5.2 14.2c-.3-.8-.4-1.8-.4-2.7s.1-1.9.4-2.7V5.6H1.2C.4 7.2 0 9.1 0 11.2s.4 4 1.2 5.6l4-3.2z"/>
                   <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.3 0 3.2 2.6 1.2 6.6l4 3.2c1-2.9 3.6-5 6.8-5z"/>
                 </svg>
-                Authorize via Google Workspace
+                {isGoogleConnecting ? 'Connecting to Google…' : 'Authorize via Google Workspace'}
               </button>
 
               <form onSubmit={handleEmailLogin} className="spacing-y-md">
