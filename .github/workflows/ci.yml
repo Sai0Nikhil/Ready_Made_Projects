@@ -86,21 +86,21 @@ jobs:
       - name: Build all images
         run: docker compose build
       - name: Scan images for CRITICAL vulnerabilities
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: rmp-backend:latest
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: 1
       - name: Scan frontend images
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: rmp-frontend-customer:latest
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: 1
       - name: Scan admin image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: rmp-frontend-admin:latest
           severity: CRITICAL
