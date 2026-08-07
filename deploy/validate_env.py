@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate deployment environment files for the ReadyMade Projects stack.
+"""Validate deployment environment files for the ProjectSpark stack.
 
 Usage:
     python deploy/validate_env.py backend/.env.production

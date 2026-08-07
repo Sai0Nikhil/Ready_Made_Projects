@@ -1,4 +1,4 @@
-# ReadyMade Projects
+# ProjectSpark
 
 Course/project marketplace with ML-assisted price estimation, WhatsApp-based
 ordering, and delivery tracking. Three deployable units plus a reverse proxy:

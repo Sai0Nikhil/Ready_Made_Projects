@@ -12,11 +12,21 @@ import ToastStack from './components/ToastStack';
 import Loader from './components/Loader';
 import NotificationCenter from './components/NotificationCenter';
 import ErrorBoundary from './components/ErrorBoundary';
+import GetInTouch from './components/GetInTouch';
 
 const CustomerDashboard = lazy(() => import('./components/CustomerDashboard'));
 
+const PAGE_TITLES = {
+  landing: 'ProjectSpark — Discover, Request & Build Projects',
+  login: 'Sign In — ProjectSpark',
+  dashboard: 'Dashboard — ProjectSpark',
+  'get-in-touch': 'Get in Touch — ProjectSpark',
+};
+
+const isGetInTouchPath = () => window.location.pathname.replace(/\/+$/, '') === '/get-in-touch';
+
 export default function App() {
-  const [currentPage, setCurrentPage] = useState('landing');
+  const [currentPage, setCurrentPage] = useState(() => (isGetInTouchPath() ? 'get-in-touch' : 'landing'));
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -31,6 +41,17 @@ export default function App() {
   const [forgotEmail, setForgotEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Single navigation entry point: keeps the URL in sync for the public
+  // /get-in-touch route so refresh, deep links, and back/forward keep working
+  // on static hosts (the rest of the app stays at '/').
+  const navigateTo = useCallback((page) => {
+    setCurrentPage(page);
+    const targetPath = page === 'get-in-touch' ? '/get-in-touch' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+  }, []);
+
   const handleLogout = useCallback(async () => {
     try {
       await apiPost('/auth/logout', {}, { public: false });
@@ -39,10 +60,10 @@ export default function App() {
     } finally {
       clearTokens();
       setUser(null);
-      setCurrentPage('landing');
+      navigateTo('landing');
       addToast('Logged out of session.');
     }
-  }, [addToast]);
+  }, [addToast, navigateTo]);
 
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
@@ -75,6 +96,24 @@ export default function App() {
       setAuthLoading(false);
     }
   }, [fetchSession]);
+
+  // Back/forward navigation: restore the page from the URL.
+  useEffect(() => {
+    const handlePopState = () => {
+      if (isGetInTouchPath()) {
+        setCurrentPage('get-in-touch');
+      } else {
+        setCurrentPage(sessionStorage.getItem('customer_token') ? 'dashboard' : 'landing');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Keep the browser tab title aligned with the visible page.
+  useEffect(() => {
+    document.title = PAGE_TITLES[currentPage] || PAGE_TITLES.landing;
+  }, [currentPage]);
 
   useEffect(() => {
     const queryParams = new URLSearchParams(window.location.search);
@@ -198,13 +237,14 @@ export default function App() {
   return (
     <div className="app-container">
       <header>
-        <button type="button" className="logo" onClick={() => setCurrentPage(sessionStorage.getItem('customer_token') ? 'dashboard' : 'landing')}>
-          <span>ReadyMade</span> Projects
+        <button type="button" className="logo" onClick={() => navigateTo(sessionStorage.getItem('customer_token') ? 'dashboard' : 'landing')}>
+          <span>Project</span>Spark
         </button>
 
         <div className="flex-row-gap">
           {isAuthenticated ? (
             <>
+              <button type="button" className="tab-btn" onClick={() => navigateTo('get-in-touch')}>Get in Touch</button>
               <NotificationCenter
                 endpoint={`/notifications?recipient=${encodeURIComponent(user.email)}`}
                 enabled={isAuthenticated}
@@ -221,8 +261,9 @@ export default function App() {
             </>
           ) : (
             <>
-              <button className="tab-btn" onClick={() => setCurrentPage('landing')}>Home</button>
-              <button className="btn btn-primary" onClick={() => setCurrentPage('login')}>Sign In</button>
+              <button className="tab-btn" onClick={() => navigateTo('landing')}>Home</button>
+              <button className="tab-btn" onClick={() => navigateTo('get-in-touch')}>Get in Touch</button>
+              <button className="btn btn-primary" onClick={() => navigateTo('login')}>Sign In</button>
             </>
           )}
         </div>
@@ -240,7 +281,7 @@ export default function App() {
             <p style={{ color: 'var(--text-secondary)', fontSize: '1.2rem', maxWidth: '600px', margin: '0 auto 2rem auto' }}>
               Select vetted project templates, customize specific feature matrices, generate machine learning price predictions, and track your builds in real-time.
             </p>
-            <button className="btn btn-primary" style={{ padding: '1rem 2.2rem', fontSize: '1.05rem' }} onClick={() => setCurrentPage(sessionStorage.getItem('customer_token') ? 'dashboard' : 'login')}>
+            <button className="btn btn-primary" style={{ padding: '1rem 2.2rem', fontSize: '1.05rem' }} onClick={() => navigateTo(sessionStorage.getItem('customer_token') ? 'dashboard' : 'login')}>
               Explore Student Portal <ArrowRight size={18} />
             </button>
 
@@ -393,6 +434,12 @@ export default function App() {
           </div>
         )}
 
+        {currentPage === 'get-in-touch' && (
+          <ErrorBoundary>
+            <GetInTouch onExplore={() => navigateTo(sessionStorage.getItem('customer_token') ? 'dashboard' : 'landing')} />
+          </ErrorBoundary>
+        )}
+
         {currentPage === 'dashboard' && isAuthenticated && (
           <ErrorBoundary>
             <Suspense fallback={<Loader message="Loading customer workspace..." />}>
@@ -404,9 +451,10 @@ export default function App() {
 
       <ToastStack toasts={toasts} />
 
-      <footer style={{ borderTop: '1px solid var(--border)', backgroundColor: 'var(--bg-secondary)', padding: '1.5rem 2rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: 'auto' }}>
-        <div style={{ maxWidth: '1400px', margin: '0 auto' }}>
-          <strong>ReadyMade Projects</strong> © 2026. Custom Student Portals.
+      <footer className="site-footer">
+        <div className="site-footer-inner">
+          <span><strong>ProjectSpark</strong> © 2026. Custom Student Portals.</span>
+          <button type="button" className="footer-link" onClick={() => navigateTo('get-in-touch')}>Get in Touch</button>
         </div>
       </footer>
     </div>

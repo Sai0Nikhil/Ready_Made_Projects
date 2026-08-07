@@ -138,7 +138,7 @@ export default function App() {
       <header>
         <button type="button" className="logo" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }} onClick={() => setCurrentPage(sessionStorage.getItem('admin_token') ? 'dashboard' : 'landing')}>
           <ShieldCheck size={24} color="var(--accent)" />
-          <span>Admin</span> Workspace
+          <span>ProjectSpark</span> Admin
         </button>
 
         <div className="flex-row-gap">

@@ -270,10 +270,10 @@ class AuthService:
             }
         )
 
-        subject = "Password Reset Code - ReadyMade Projects"
+        subject = "Password Reset Code - ProjectSpark"
         body = (
             f"Hello {user.get('name', 'User')},\n\n"
-            "You requested a password reset for your ReadyMade Projects account.\n"
+            "You requested a password reset for your ProjectSpark account.\n"
             f"Your 6-digit recovery code is: {code}\n\n"
             f"This code will expire in {self.settings.password_reset_expiry_minutes} minutes.\n\n"
             "If you did not request this, please ignore this email."

@@ -5,7 +5,7 @@
 // https://wa.me/ link with a pre-filled order message. Pricing, payment, and
 // delivery are then negotiated manually with the business.
 
-const BUSINESS_GREETING = 'Hello Easy_Work,';
+const BUSINESS_GREETING = 'Hello ProjectSpark,';
 
 // Public deployment configuration (VITE_WHATSAPP_NUMBER), not a secret.
 // Normalized to digits only, as required by wa.me click-to-chat URLs.
