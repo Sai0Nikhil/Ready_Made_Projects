@@ -210,7 +210,7 @@ export default function App() {
               <div className="card">
                 <Server size={32} color="var(--accent)" style={{ marginBottom: '1rem' }} />
                 <h3 className="card-title">Curriculum Management</h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Push updates to available standard courses and floated project templates directly to the customer database.</p>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Push updates to available standard courses and uploaded project templates directly to the customer database.</p>
               </div>
               <div className="card">
                 <Zap size={32} color="var(--accent)" style={{ marginBottom: '1rem' }} />

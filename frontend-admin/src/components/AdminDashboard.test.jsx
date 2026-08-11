@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import AdminDashboard from './AdminDashboard';
-import { apiGet, apiPost, apiDelete } from '../lib/api';
+import { apiGet, apiPost, apiPostForm, apiDelete } from '../lib/api';
 
 vi.mock('../lib/api', () => ({
   apiGet: vi.fn(),
   apiPost: vi.fn().mockResolvedValue({ message: 'ok' }),
+  apiPostForm: vi.fn().mockResolvedValue({ message: 'ok', data: { imported: 2, skipped: 1 } }),
   apiDelete: vi.fn().mockResolvedValue({}),
   unwrapList: (d) => d?.data?.items || d?.data || []
 }));
@@ -74,5 +75,25 @@ describe('AdminDashboard', () => {
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
     await waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/courses/c1'));
+  });
+
+  it('uploads a project list from an Excel/CSV file', async () => {
+    mockApi();
+    const notify = vi.fn();
+    render(<AdminDashboard onAddNotification={notify} />);
+    const file = new File(['Course,Title,Description\nML,Sales Forecast,description'], 'projects.csv', { type: 'text/csv' });
+    fireEvent.change(screen.getByLabelText(/projects excel/i), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: /upload projects list/i }));
+    await waitFor(() => expect(apiPostForm).toHaveBeenCalledWith('/projects/upload', expect.any(FormData)));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('2 project(s) uploaded')));
+  });
+
+  it('requires confirmation before deleting a customer request', async () => {
+    mockApi();
+    render(<AdminDashboard onAddNotification={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /delete request ML Dashboard/i }));
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+    await waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/requests/r1'));
   });
 });

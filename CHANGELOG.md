@@ -28,6 +28,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Project README with architecture, quickstart, API overview, and production
   checklist, plus a CI pipeline (backend tests, frontend lint + build,
   compose validation and image builds).
+- Excel project-list uploads (`POST /projects/upload`, admin): bulk-import
+  `.xlsx`/`.csv` project templates grouped by course, with automatic course
+  creation for names that do not yet exist.
+- Admin portal can delete a customer request (`DELETE /requests/{id}`) with an
+  inline confirmation dialog.
+
+### Changed
+
+- Admin portal: the single "Float Project" form is replaced by "Upload Projects
+  List (Excel)"; the template list is renamed to "Projects" and shows each
+  project's course.
+- Customer portal: project templates are now filtered by the selected course —
+  pick a course, then choose a project from a dropdown populated from the Excel
+  upload.
 
 ### Removed
 

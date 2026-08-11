@@ -50,8 +50,9 @@ class ProjectFloat(BaseModel):
     description: str = Field(min_length=5, max_length=2000)
     category: str = Field(min_length=2, max_length=120)
     base_complexity: Literal["low", "medium", "high"] = "medium"
+    course: str = Field(default="", max_length=200)
 
-    @field_validator("title", "description", "category")
+    @field_validator("title", "description", "category", "course")
     @classmethod
     def validate_text_fields(cls, value: str) -> str:
         return clean_text(value) or ""

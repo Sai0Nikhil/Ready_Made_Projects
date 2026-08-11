@@ -6,8 +6,12 @@ async function request(path, options = {}) {
   const url = `${API_BASE}${path}`;
   const token = options.public ? null : sessionStorage.getItem(ACCESS_KEY);
 
+  // Multipart uploads (FormData) must NOT get a manual Content-Type: the
+  // browser sets it with the multipart boundary, and overriding it breaks the
+  // request. Everything else stays JSON.
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers)
   };
 
@@ -85,6 +89,10 @@ export function apiGet(path, options = {}) {
 
 export function apiPost(path, body, options = {}) {
   return request(path, { ...options, method: 'POST', body: JSON.stringify(body) });
+}
+
+export function apiPostForm(path, formData, options = {}) {
+  return request(path, { ...options, method: 'POST', body: formData });
 }
 
 export function apiDelete(path, options = {}) {

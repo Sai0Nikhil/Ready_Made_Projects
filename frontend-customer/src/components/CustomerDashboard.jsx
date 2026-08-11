@@ -24,6 +24,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
   const [error, setError] = useState(null);
 
   const [selectedProject, setSelectedProject] = useState(null);
+  const [selectedCourse, setSelectedCourse] = useState(null);
   const [customTitle, setCustomTitle] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [colors, setColors] = useState('Pale skin color theme');
@@ -67,6 +68,22 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
   }, []);
 
   usePolling(refreshRequests, REQUESTS_POLL_MS);
+
+  const handleSelectCourse = (course) => {
+    setSelectedCourse(course);
+    // A different course invalidates the previously picked template.
+    setSelectedProject(null);
+    setCustomTitle('');
+    setFeatures([]);
+  };
+
+  // Projects from the admin Excel upload are grouped under a course; the
+  // dropdown below only offers the ones matching the selected course.
+  const courseProjects = selectedCourse
+    ? projects.filter(
+        p => (p.course || '').trim().toLowerCase() === (selectedCourse.title || '').trim().toLowerCase()
+      )
+    : [];
 
   const handleAddFeature = (e) => {
     e.preventDefault();
@@ -198,7 +215,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
       <div style={{ marginBottom: '2.5rem' }}>
         <h1 style={{ fontSize: '2.2rem', fontWeight: 700, marginBottom: '0.5rem' }}>My Projects</h1>
         <p style={{ color: 'var(--text-secondary)' }}>
-          Pick a template, tell us your requirements, and follow your order from first message to final delivery.
+          Select a course, pick a project template, and follow your order from first message to final delivery.
         </p>
       </div>
 
@@ -209,14 +226,28 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
               <h2 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <BookOpen size={20} color="var(--accent-dark)" /> Available Courses
               </h2>
-              <p className="card-subtitle">Subjects and project categories we currently cover.</p>
+              <p className="card-subtitle">Select a course to see the projects available under it.</p>
 
               <div className="project-list" style={{ maxHeight: '250px', overflowY: 'auto' }}>
                 {courses.length === 0 ? (
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>No courses listed yet — check back soon.</p>
                 ) : (
                   courses.map(course => (
-                    <div key={course._id} style={{ padding: '0.75rem', border: '1px solid var(--border)', borderRadius: '10px', backgroundColor: 'var(--bg-primary)' }}>
+                    <button
+                      type="button"
+                      key={course._id}
+                      onClick={() => handleSelectCourse(course)}
+                      className={`project-item ${selectedCourse?._id === course._id ? 'active' : ''}`}
+                      aria-pressed={selectedCourse?._id === course._id}
+                      style={{
+                        width: '100%',
+                        textAlign: 'left',
+                        padding: '0.75rem',
+                        border: selectedCourse?._id === course._id ? '2px solid var(--accent-dark)' : '1px solid var(--border)',
+                        borderRadius: '10px',
+                        backgroundColor: selectedCourse?._id === course._id ? 'var(--accent-light)' : 'var(--bg-primary)'
+                      }}
+                    >
                       <h4 style={{ fontWeight: 600, fontSize: '0.95rem' }}>{course.title}</h4>
                       <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '0.25rem 0' }}>{course.description}</p>
                       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
@@ -229,7 +260,7 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
                           </span>
                         ))}
                       </div>
-                    </div>
+                    </button>
                   ))
                 )}
               </div>
@@ -239,36 +270,60 @@ export default function CustomerDashboard({ customerEmail, onAddNotification }) 
               <h2 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Layers size={20} color="var(--accent-dark)" /> Project Templates
               </h2>
-              <p className="card-subtitle">Pick a starting point, then make it your own.</p>
+              <p className="card-subtitle">Pick a course above, then choose a project from the list.</p>
 
-              <div className="project-list" style={{ maxHeight: '250px', overflowY: 'auto' }}>
-                {projects.length === 0 ? (
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>No templates available yet — check back soon.</p>
-                ) : (
-                  projects.map(proj => (
-                    <button
-                      type="button"
-                      key={proj._id}
-                      onClick={() => handleSelectProject(proj)}
-                      className={`project-item ${selectedProject?._id === proj._id ? 'active' : ''}`}
-                      aria-pressed={selectedProject?._id === proj._id}
-                      style={{
-                        padding: '0.75rem',
-                        border: selectedProject?._id === proj._id ? '2px solid var(--accent-dark)' : '1px solid var(--border)',
-                        borderRadius: '10px',
-                        backgroundColor: selectedProject?._id === proj._id ? 'var(--accent-light)' : 'var(--bg-card)'
+              {!selectedCourse ? (
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', padding: '0.75rem 0' }}>
+                  Select a course above to see the projects available under it.
+                </p>
+              ) : (
+                <div className="spacing-y-sm">
+                  <div className="form-group">
+                    <label htmlFor="project-dropdown">Projects under {selectedCourse.title}</label>
+                    <select
+                      id="project-dropdown"
+                      className="form-control"
+                      aria-label="Choose a project"
+                      value={selectedProject?._id || ''}
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        if (!id) {
+                          setSelectedProject(null);
+                          setCustomTitle('');
+                          return;
+                        }
+                        const proj = courseProjects.find(p => p._id === id);
+                        if (proj) handleSelectProject(proj);
                       }}
                     >
-                      <div>
-                        <h4 style={{ fontWeight: 600, fontSize: '0.95rem' }}>{proj.title}</h4>
-                        <span style={{ fontSize: '0.75rem', textTransform: 'capitalize', color: 'var(--text-secondary)' }}>
-                          {proj.category} • Complexity: {proj.base_complexity}
-                        </span>
-                      </div>
-                    </button>
-                  ))
-                )}
-              </div>
+                      <option value="">Choose a project…</option>
+                      {courseProjects.map(proj => (
+                        <option key={proj._id} value={proj._id}>{proj.title}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {courseProjects.length === 0 ? (
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                      No projects uploaded for this course yet — check back soon.
+                    </p>
+                  ) : (
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                      {courseProjects.length} project(s) available under {selectedCourse.title}.
+                    </p>
+                  )}
+                  {selectedProject && (
+                    <div style={{ padding: '0.75rem', border: '1px solid var(--border)', borderRadius: '10px', backgroundColor: 'var(--bg-card)' }}>
+                      <h4 style={{ fontWeight: 600, fontSize: '0.9rem' }}>{selectedProject.title}</h4>
+                      <span style={{ fontSize: '0.75rem', textTransform: 'capitalize', color: 'var(--text-secondary)' }}>
+                        {selectedProject.category} • Complexity: {selectedProject.base_complexity}
+                      </span>
+                      <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '0.35rem 0 0' }}>
+                        {selectedProject.description}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

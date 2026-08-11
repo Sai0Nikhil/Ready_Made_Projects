@@ -149,14 +149,33 @@ Base: `/api` (alias `/api/v1`). Responses use an envelope: `{success, message, d
 | `GET /auth/oauth/login` `GET /auth/callback` | public | Google OAuth with single-use state |
 | `GET /auth/session` `/auth/me` `POST /auth/logout` | user | Session management |
 | `GET/POST /courses` `DELETE /courses/{id}` | GET public / write admin | Catalog |
-| `GET/POST /projects` `DELETE /projects/{id}` | GET public / write admin | Floated templates |
+| `GET/POST /projects` `DELETE /projects/{id}` | GET public / write admin | Project templates (optionally grouped under a course) |
+| `POST /projects/upload` | admin | Upload a `.xlsx`/`.csv` project list (multipart `file`); auto-creates missing courses, returns `{imported, skipped, skipped_rows, courses_created}` |
 | `POST /estimate` | user | ML price estimate |
 | `GET/POST /requests` `GET /requests/{id}` | user (own only) | Orders; state machine `requested → started → delivered` with `payment_status: unverified → verified` |
 | `POST /requests/{id}/verify-payment` | admin | Manual payment verification (optionally records the agreed price) |
 | `POST /requests/{id}/start` `/deliver` | admin | Begin work (requires verified payment), deliver |
+| `DELETE /requests/{id}` | admin | Permanently remove a customer request (e.g. spam/duplicates) |
 | `GET /notifications` `POST /notifications/{id}/read` | user (own) / admin | In-app notifications |
 
 Interactive schema: `http://localhost:8000/docs`.
+
+### Uploading a project list (Excel)
+
+Admins can bulk-import project templates with `POST /projects/upload`. The file
+must be `.xlsx`, `.xlsm`, or `.csv` with a header row. Column names are matched
+flexibly (case-insensitive, underscores/aliases allowed):
+
+| Column (aliases) | Required | Notes |
+|---|---|---|
+| `Course` (`course name`, `program`) | yes | Matches an existing course by title, or the course is auto-created |
+| `Title` (`project`, `project name`, `project title`) | yes | |
+| `Description` (`desc`, `details`) | no | Falls back to a short default |
+| `Category` | no | Defaults to `General` |
+| `Complexity` (`base complexity`) | no | `low` / `medium` / `high`; defaults to `medium` |
+
+Each row becomes a project template grouped under its course. The customer
+portal shows these projects in a dropdown after the student selects a course.
 
 ## Testing
 

@@ -5,9 +5,10 @@ import {
   Eye,
   Briefcase,
   Sparkles,
-  CheckCircle
+  CheckCircle,
+  Upload
 } from 'lucide-react';
-import { apiGet, apiPost, apiDelete, unwrapList } from '../lib/api';
+import { apiGet, apiPost, apiPostForm, apiDelete, unwrapList } from '../lib/api';
 import { usePolling } from '../hooks/usePolling';
 import Loader from './Loader';
 import ConfirmDialog from './ConfirmDialog';
@@ -26,10 +27,8 @@ export default function AdminDashboard({ onAddNotification }) {
   const [newCourseDur, setNewCourseDur] = useState('8 weeks');
   const [newCourseTags, setNewCourseTags] = useState('');
 
-  const [newProjTitle, setNewProjTitle] = useState('');
-  const [newProjDesc, setNewProjDesc] = useState('');
-  const [newProjCat, setNewProjCat] = useState('Web Development');
-  const [newProjComp, setNewProjComp] = useState('medium');
+  const [projectFile, setProjectFile] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
 
   const [verifyingRequestId, setVerifyingRequestId] = useState(null);
   const [agreedPrice, setAgreedPrice] = useState('');
@@ -102,33 +101,38 @@ export default function AdminDashboard({ onAddNotification }) {
     }
   };
 
-  const handleFloatProject = async (e) => {
+  const handleUploadProjects = async (e) => {
     e.preventDefault();
-    if (!newProjTitle || !newProjDesc) return;
-
-    const payload = {
-      title: newProjTitle,
-      description: newProjDesc,
-      category: newProjCat,
-      base_complexity: newProjComp
-    };
-
+    if (!projectFile) {
+      onAddNotification('Please choose an Excel (.xlsx) or CSV file first.');
+      return;
+    }
+    setIsUploading(true);
     try {
-      await apiPost('/projects', payload);
-      onAddNotification('Project successfully floated for client options.');
-      setNewProjTitle('');
-      setNewProjDesc('');
+      const formData = new FormData();
+      formData.append('file', projectFile);
+      const data = await apiPostForm('/projects/upload', formData);
+      const result = data?.data || {};
+      const parts = [];
+      if (result.imported != null) parts.push(`${result.imported} project(s) uploaded`);
+      if (result.skipped) parts.push(`${result.skipped} row(s) skipped`);
+      if (result.courses_created?.length) parts.push(`courses created: ${result.courses_created.join(', ')}`);
+      onAddNotification(parts.length ? parts.join('. ') : (data?.message || 'Project list uploaded.'));
+      setProjectFile(null);
+      e.currentTarget.reset?.();
       loadData();
     } catch (err) {
       console.error(err);
-      onAddNotification(err.message || 'Failed to float project');
+      onAddNotification(err.message || 'Failed to upload project list');
+    } finally {
+      setIsUploading(false);
     }
   };
 
   const handleDeleteProject = async (projId) => {
     try {
       await apiDelete(`/projects/${projId}`);
-      onAddNotification('Floated project template removed.');
+      onAddNotification('Project removed.');
       loadData();
     } catch (err) {
       console.error(err);
@@ -177,6 +181,17 @@ export default function AdminDashboard({ onAddNotification }) {
     }
   };
 
+  const handleDeleteRequest = async (requestId) => {
+    try {
+      await apiDelete(`/requests/${requestId}`);
+      onAddNotification('Customer request deleted.');
+      loadData();
+    } catch (err) {
+      console.error(err);
+      onAddNotification(err.message || 'Failed to delete request');
+    }
+  };
+
   if (loading) {
     return <Loader message="Loading Admin Control Center..." />;
   }
@@ -195,7 +210,7 @@ export default function AdminDashboard({ onAddNotification }) {
       <div style={{ marginBottom: '2.5rem' }}>
         <h1 style={{ fontSize: '2.2rem', fontWeight: 700, marginBottom: '0.5rem' }}>Admin Control Center</h1>
         <p style={{ color: 'var(--text-secondary)' }}>
-          Manage curriculum, float baseline templates, review customer specs, verify payments, and coordinate development cycles.
+          Manage the curriculum, upload project lists, review customer specs, verify payments, and coordinate development cycles.
         </p>
       </div>
 
@@ -281,6 +296,20 @@ export default function AdminDashboard({ onAddNotification }) {
                           Mark Delivered
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: '0.4rem 1rem', fontSize: '0.8rem', color: 'var(--error-dark)', marginLeft: 'auto' }}
+                        onClick={() => setConfirmAction({
+                          title: 'Delete this customer request?',
+                          message: `"${req.project_title}" from ${req.customer_name} (${req.customer_email}) will be permanently removed.`,
+                          action: () => handleDeleteRequest(req._id)
+                        })}
+                        aria-label={`Delete request ${req.project_title}`}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
                     </div>
 
                     {verifyingRequestId === req._id && (
@@ -350,38 +379,28 @@ export default function AdminDashboard({ onAddNotification }) {
 
             <div className="card">
               <h2 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Plus size={20} color="var(--accent-dark)" /> Float Project Option
+                <Upload size={20} color="var(--accent-dark)" /> Upload Projects List (Excel)
               </h2>
-              <p className="card-subtitle">Add templates that clients can select and customize.</p>
+              <p className="card-subtitle">Add many projects at once from a spreadsheet, grouped by course.</p>
 
-              <form onSubmit={handleFloatProject} className="spacing-y-md">
+              <form onSubmit={handleUploadProjects} className="spacing-y-md">
                 <div className="form-group">
-                  <label htmlFor="proj-title">Project Title</label>
-                  <input id="proj-title" type="text" className="form-control" placeholder="e.g. Sales Forecast Dashboard" value={newProjTitle} onChange={e => setNewProjTitle(e.target.value)} required />
+                  <label htmlFor="project-file">Projects Excel / CSV file</label>
+                  <input
+                    id="project-file"
+                    type="file"
+                    accept=".xlsx,.xlsm,.csv"
+                    className="form-control"
+                    onChange={e => setProjectFile(e.target.files?.[0] || null)}
+                  />
                 </div>
-                <div className="form-group">
-                  <label htmlFor="proj-desc">Description</label>
-                  <textarea id="proj-desc" className="form-control" rows="2" placeholder="Standard details..." value={newProjDesc} onChange={e => setNewProjDesc(e.target.value)} required />
-                </div>
-                <div className="form-grid-2">
-                  <div className="form-group">
-                    <label htmlFor="proj-cat">Category</label>
-                    <select id="proj-cat" className="form-control" value={newProjCat} onChange={e => setNewProjCat(e.target.value)}>
-                      <option value="Web Development">Web Development</option>
-                      <option value="Machine Learning">Machine Learning</option>
-                      <option value="Mobile App">Mobile App</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="proj-comp">Base Complexity</label>
-                    <select id="proj-comp" className="form-control" value={newProjComp} onChange={e => setNewProjComp(e.target.value)}>
-                      <option value="low">Low (cheaper baseline)</option>
-                      <option value="medium">Medium</option>
-                      <option value="high">High (complex pipeline)</option>
-                    </select>
-                  </div>
-                </div>
-                <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Float Project</button>
+                <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                  Required columns: <strong>Course</strong>, <strong>Title</strong>, <strong>Description</strong>.
+                  Optional: <strong>Category</strong>, <strong>Complexity</strong> (low/medium/high). Missing courses are created automatically.
+                </p>
+                <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={isUploading}>
+                  {isUploading ? 'Uploading...' : 'Upload Projects List'}
+                </button>
               </form>
             </div>
           </div>
@@ -477,14 +496,15 @@ export default function AdminDashboard({ onAddNotification }) {
           </div>
 
           <div className="card">
-            <h3 className="card-title">Floated Templates</h3>
+            <h3 className="card-title">Projects</h3>
+            <p className="card-subtitle">All project templates, including Excel uploads.</p>
             <div className="project-list" style={{ maxHeight: '200px', overflowY: 'auto' }}>
               {projects.map(proj => (
                 <div key={proj._id} className="project-item" style={{ padding: '0.75rem 1rem' }}>
                   <div>
                     <h4 style={{ fontWeight: 600, fontSize: '0.9rem' }}>{proj.title}</h4>
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'capitalize' }}>
-                      {proj.category} • {proj.base_complexity}
+                      {proj.category} • {proj.base_complexity}{proj.course ? ` • ${proj.course}` : ''}
                     </span>
                   </div>
                   <button
@@ -492,7 +512,7 @@ export default function AdminDashboard({ onAddNotification }) {
                     className="notification-bell"
                     style={{ color: 'var(--error-dark)' }}
                     onClick={() => setConfirmAction({
-                      title: 'Remove this floated project template?',
+                      title: 'Remove this project?',
                       message: `"${proj.title}" will no longer be selectable by clients.`,
                       action: () => handleDeleteProject(proj._id)
                     })}
