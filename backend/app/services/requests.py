@@ -33,6 +33,17 @@ class RequestService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to inspect this request")
         return request_doc
 
+    def delete_request(self, request_id: str, current_user: dict[str, Any]):
+        """Permanently remove a customer request. Admin-only, with a confirmation
+        in the UI; used to prune spam/duplicate orders or clean up test data."""
+        if current_user.get("role") != "admin":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required")
+        request_doc = self.requests.find_one(get_id_filter(request_id))
+        if not request_doc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
+        self.requests.delete(request_id)
+        return {"message": "Customer request deleted successfully"}
+
     def submit_project_request(self, payload, current_user: dict[str, Any], background_tasks: BackgroundTasks | None = None):
         complexity = "medium"
         if payload.project_id:

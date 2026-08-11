@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile, status
 
 from app.core.config import get_settings
 from app.core.dependencies import get_admin_user, get_current_user, get_services
@@ -23,6 +23,9 @@ from app.db.repositories import QueryOptions
 
 router = APIRouter()
 settings = get_settings()
+
+# Cap for admin project-list uploads (5 MB); well above realistic sheets.
+_MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 
 def _response(data=None, summary: str | None = None, **extra):
@@ -160,6 +163,19 @@ def delete_project(project_id: str, admin=Depends(get_admin_user), services=Depe
     return _response(result, result["message"], **result)
 
 
+@router.post("/projects/upload", status_code=status.HTTP_201_CREATED)
+async def upload_projects(
+    file: UploadFile = File(...),
+    admin=Depends(get_admin_user),
+    services=Depends(get_services),
+):
+    content = await file.read()
+    if len(content) > _MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="File too large (maximum 5 MB).")
+    result = services.catalog.upload_projects(file.filename or "", content)
+    return _response(result, result["message"], **result)
+
+
 @router.post("/estimate")
 def get_ml_estimate(payload: AdhocEstimateInput, current_user=Depends(get_current_user), services=Depends(get_services)):
     price = services.pricing.estimate(
@@ -206,6 +222,12 @@ def start_project_development(request_id: str, background_tasks: BackgroundTasks
 @router.post("/requests/{request_id}/deliver")
 def deliver_project(request_id: str, background_tasks: BackgroundTasks, admin=Depends(get_admin_user), services=Depends(get_services)):
     result = services.requests.deliver_project(request_id, admin, background_tasks)
+    return _response(result, result["message"], **result)
+
+
+@router.delete("/requests/{request_id}")
+def delete_request(request_id: str, admin=Depends(get_admin_user), services=Depends(get_services)):
+    result = services.requests.delete_request(request_id, admin)
     return _response(result, result["message"], **result)
 
 
