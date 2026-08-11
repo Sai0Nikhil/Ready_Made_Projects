@@ -134,4 +134,38 @@ describe('CustomerDashboard WhatsApp ordering', () => {
     expect(await screen.findByText(/estimated delivery/i)).toBeTruthy();
     expect(screen.getByText('Building')).toBeTruthy();
   });
+
+  it('filters project templates by the selected course', async () => {
+    const courses = [
+      { _id: 'c1', title: 'Machine Learning', description: 'ML projects', duration: '8 weeks', tags: [] },
+      { _id: 'c2', title: 'Web Development', description: 'Web projects', duration: '8 weeks', tags: [] }
+    ];
+    const projects = [
+      { _id: 'p1', title: 'Sales Forecast', category: 'Machine Learning', base_complexity: 'medium', course: 'Machine Learning' },
+      { _id: 'p2', title: 'Portfolio Site', category: 'Web Development', base_complexity: 'low', course: 'Web Development' }
+    ];
+    apiGet.mockImplementation((path) => {
+      if (path === '/courses') return Promise.resolve({ data: courses });
+      if (path === '/projects') return Promise.resolve({ data: projects });
+      if (path === '/requests') return Promise.resolve({ data: [] });
+      return Promise.resolve({ data: [] });
+    });
+    render(<CustomerDashboard customerEmail="jane@example.com" onAddNotification={vi.fn()} />);
+
+    // No course selected yet → the project dropdown is not offered.
+    expect(screen.queryByRole('combobox', { name: /choose a project/i })).toBeNull();
+
+    // Pick the Machine Learning course.
+    fireEvent.click(await screen.findByRole('button', { name: /machine learning/i }));
+
+    const dropdown = screen.getByRole('combobox', { name: /choose a project/i });
+    expect(dropdown).toBeTruthy();
+    expect(dropdown.querySelectorAll('option').length).toBe(2); // placeholder + 1 project
+    expect(screen.getByText('Sales Forecast')).toBeTruthy();
+    expect(screen.queryByText('Portfolio Site')).toBeNull();
+
+    // Selecting the project fills the order form.
+    fireEvent.change(dropdown, { target: { value: 'p1' } });
+    expect(screen.getByLabelText(/project title/i).value).toBe('Sales Forecast');
+  });
 });
