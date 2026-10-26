@@ -12,7 +12,7 @@ x-default-security: &default-security
 services:
   # ── MongoDB ──
   mongodb:
-    image: mongo:7@sha256:35a5926f71f8b6cb19206bee928c5a85f241a8be99f20c81abe35ae78a73415d
+    image: mongo:8@sha256:e0ce8c35124d4a9f9785532d1f268f39e9728ffa1cb38f46fa482436424c4bd3
     container_name: rmp-mongodb
     restart: unless-stopped
     # Loopback only: reachable from the host for local tooling, never from the network.
@@ -68,7 +68,7 @@ services:
 
   # ── One-time cluster keyFile generator (idempotent) ──
   mongodb-keyfile-init:
-    image: mongo:7@sha256:35a5926f71f8b6cb19206bee928c5a85f241a8be99f20c81abe35ae78a73415d
+    image: mongo:8@sha256:e0ce8c35124d4a9f9785532d1f268f39e9728ffa1cb38f46fa482436424c4bd3
     container_name: rmp-mongodb-keyfile-init
     restart: "no"
     volumes:
@@ -87,7 +87,7 @@ services:
 
   # ── One-time replica-set initiate (exits 0 when already initiated) ──
   mongodb-rs-init:
-    image: mongo:7@sha256:35a5926f71f8b6cb19206bee928c5a85f241a8be99f20c81abe35ae78a73415d
+    image: mongo:8@sha256:e0ce8c35124d4a9f9785532d1f268f39e9728ffa1cb38f46fa482436424c4bd3
     container_name: rmp-mongodb-rs-init
     restart: "no"
     depends_on:
@@ -350,7 +350,7 @@ services:
   # Run:   docker compose --profile backup run --rm mongodb-backup
   # Output: mongodb_backup volume → /backups/mongodb-<timestamp>.gz
   mongodb-backup:
-    image: mongo:7@sha256:35a5926f71f8b6cb19206bee928c5a85f241a8be99f20c81abe35ae78a73415d
+    image: mongo:8@sha256:e0ce8c35124d4a9f9785532d1f268f39e9728ffa1cb38f46fa482436424c4bd3
     profiles: ["backup"]
     container_name: rmp-mongodb-backup
     restart: "no"
